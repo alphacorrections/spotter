@@ -103,7 +103,7 @@ function weekCard(st) {
   let detail;
   if (!ses) detail = `<div class="glass"><div class="empty">Rest day. Walk, stretch, eat, sleep.</div></div>`;
   else detail = sessionPreview(b, ses, wk) + (a ? `<p class="small muted mt">Done ${nice(a.started_at)}.</p>` : WK.sel !== p.index && st.kind !== "open" ? `<div class="acts mt"><button class="tp-btn tp-ghost tp-sm" data-act="weekStart" data-i="${WK.sel}">Do this one today instead</button></div>` : "");
-  return sect(`Week ${wk}`, `<button data-act="goCalendar">Calendar</button> <button data-act="editPlan">Edit plan</button>`) +
+  return sect(`Week ${wk}`, `<button data-act="placeAsk">Change week or day</button> <button data-act="goCalendar">Calendar</button>`) +
     `<div class="wkstats"><span><b>${done}</b> of ${total} sessions</span><span><b>${other}</b> other in 7 days</span><span><b>${stepGoal().toLocaleString()}</b> step target</span></div>` +
     `<div class="wkstrip">${tabs}</div>` + detail;
 }

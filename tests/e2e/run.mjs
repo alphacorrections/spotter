@@ -424,6 +424,18 @@ try {
   await act(small, "sizeAsk"); await tap(small, '#sheet [data-act="sizeDo"][data-v="2"]');
   sb = (await state(small)).blocks.find((b) => b.status === "active");
   check(sb.plan.size === 2 && sb.plan.sessions[0].slots.length === 8 && sb.plan.sessions[2].slots.length === 7, "and switching down to Standard trims them again");
+  // ---- Where you are: jump to a fresh week, or pick the week and day
+  await setState(small, (st) => { const b = st.blocks.find((x) => x.status === "active"); b.position = 3; });
+  await small.goto(APP + "#today"); await tap(small, '[data-act="placeAsk"]');
+  await tap(small, '#sheet [data-act="placeFresh"]');
+  sb = (await state(small)).blocks.find((b) => b.status === "active");
+  const lenR = sb.plan.rotation.length, firstS = sb.plan.rotation.findIndex((e) => e.session);
+  check(sb.position === lenR + firstS, "one tap starts the next week fresh from day one", String(sb.position));
+  await tap(small, '[data-act="placeAsk"]'); await tap(small, '#sheet [data-act="placeWeek"][data-v="1"]');
+  const lastS = sb.plan.rotation.map((e, i) => (e.session ? i : -1)).filter((i) => i >= 0).pop();
+  await tap(small, `#sheet [data-act="placeDay"][data-i="${lastS}"]`); await tap(small, '#sheet [data-act="placeSave"]');
+  sb = (await state(small)).blocks.find((b) => b.status === "active");
+  check(sb.position === lastS, "or pick any week and the day that is up next", String(sb.position));
   // ---- Day order
   const rot0 = sb.plan.rotation.map((e) => e.session || "rest");
   await setState(small, (st) => { const b = st.blocks.find((x) => x.status === "active"), len = b.plan.rotation.length, second = b.plan.rotation.filter((e) => e.session)[1].session;

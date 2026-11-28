@@ -220,3 +220,5 @@ html,body,#app,button,a,label,input,select,textarea,.tp-row,.chip{touch-action:m
 
 /* Holding + or − steps the number. It must not select text or open the copy menu. */
 .stp,.stp button,.logbtn,.pillbtn,.skipbtn,.foldbtn,.ibtn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+.tp-row.picked{background:color-mix(in srgb,var(--hi) 14%,transparent)}

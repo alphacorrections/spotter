@@ -2,7 +2,7 @@
 // that lets you change anything about a plan once it is yours.
 import { S, touch, save, uid, ex, allExercises, templates, template, activeBlock, openSession, nice, gear } from "./store.js";
 import { ACT, CHG, VIEWS, R, go, render, top, backTop, sect, row, note, icon, esc, pill, sheet, closeSheet, toast, chips, field, val } from "./ui.js";
-import { startBlock, endBlock, resumeBlock, pos, phaseForWeek, nextSession, SIZES, sizeName, hasSizes, sizePlan, sizeFacts, resizeBlock, isCustom, ensureSize, isNoGo, reorderDays, sessionOf } from "./train.js";
+import { startBlock, endBlock, resumeBlock, pos, phaseForWeek, nextSession, SIZES, sizeName, hasSizes, sizePlan, sizeFacts, resizeBlock, isCustom, ensureSize, isNoGo, reorderDays, sessionOf, setPlace } from "./train.js";
 import { FOCUS, TECH, EQUIPMENT } from "./words.js";
 import { openPicker } from "./v-log.js";
 import { currentTarget } from "./v-coach.js";
@@ -31,7 +31,7 @@ VIEWS.plans = () => {
     h += `<div class="glass hero tp-rise"><div class="label">Running now</div><div class="heroT">${esc(b.title)}</div>
       <div class="small muted">Week ${wk} of ${b.plan.weeks} · ${esc(phaseForWeek(b.plan, wk).name)} · ${esc(FOCUS[b.focus].name)}${b.plan.size ? " · " + sizeName(b.plan.size) + (isCustom(b, template(b.program_slug)) ? ", customized" : "") : ""}</div>
       <div class="bar" style="margin-top:12px"><i style="width:${pct}%"></i></div>
-      <div class="flex mt"><button class="tp-btn tp-sm" data-act="editPlan">Edit plan</button>${template(b.program_slug) && hasSizes(template(b.program_slug)) ? `<button class="tp-btn tp-ghost tp-sm" data-act="sizeAsk">Size</button>` : ""}<button class="tp-btn tp-ghost tp-sm" data-act="orderAsk">Day order</button><button class="tp-btn tp-ghost tp-sm" data-act="planDetail" data-id="${b.id}" data-block="1">See it all</button><button class="tp-btn tp-ghost tp-sm" data-act="endAsk" data-id="${b.id}">End</button></div>
+      <div class="flex mt"><button class="tp-btn tp-sm" data-act="editPlan">Edit plan</button>${template(b.program_slug) && hasSizes(template(b.program_slug)) ? `<button class="tp-btn tp-ghost tp-sm" data-act="sizeAsk">Size</button>` : ""}<button class="tp-btn tp-ghost tp-sm" data-act="orderAsk">Day order</button><button class="tp-btn tp-ghost tp-sm" data-act="placeAsk">Week and day</button><button class="tp-btn tp-ghost tp-sm" data-act="planDetail" data-id="${b.id}" data-block="1">See it all</button><button class="tp-btn tp-ghost tp-sm" data-act="endAsk" data-id="${b.id}">End</button></div>
       <button class="tp-btn tp-ghost tp-block mt" data-act="goAsk" data-q="Change my plan: ">${icon("spark")} Ask Coach to change it</button></div>`;
   }
   const old = S.blocks.filter((x) => x.status !== "active").sort((a, c) => (c.started_on || "").localeCompare(a.started_on || "")).slice(0, 5);
@@ -81,6 +81,35 @@ ACT.planSize = (d) => {
   PS.size = +d.v; const t = allPlans().find((x) => (x.mine || x.slug) === PS.id), el = document.getElementById("planbody");
   el.innerHTML = sect("How much work") + sizePick(t, PS.size, "planSize") + planBody(t, PS.size);
 };
+// Where you are in the plan: the week, and the day that is up next. For when life got in the way and the app has drifted.
+const PL = { week: 1, index: 0 };
+function placeBody() {
+  const b = activeBlock(), rot = b.plan.rotation;
+  const done = (key) => S.activities.some((a) => a.block_id === b.id && a.week === PL.week && a.session_key === key && a.ended_at);
+  return `<label class="tp-label">Week</label><div class="chips">${Array.from({ length: b.plan.weeks }, (_, i) => `<button type="button" class="chip${PL.week === i + 1 ? " on" : ""}" data-act="placeWeek" data-v="${i + 1}">${i + 1}</button>`).join("")}</div>
+    <label class="tp-label">Up next</label><div class="glass">${rot.map((e, i) => { if (!e.session) return ""; const s = sessionOf(b, e.session), d = done(e.session);
+      return `<button type="button" class="tp-row${PL.index === i ? " picked" : ""}" data-act="placeDay" data-i="${i}" aria-pressed="${PL.index === i}"><span class="tp-tile">${PL.index === i ? icon("check", 2.6) : rot.slice(0, i + 1).filter((x) => x.session).length}</span><span class="tp-t"><b>${esc(s.title)}</b><span>${d ? "Already done in week " + PL.week : esc(s.subtitle || "")}</span></span></button>`; }).join("")}</div>`;
+}
+ACT.placeAsk = () => {
+  const b = activeBlock(); if (!b) return;
+  const p = pos(b), len = b.plan.rotation.length, first = b.plan.rotation.findIndex((e) => e.session);
+  PL.week = Math.min(p.week, b.plan.weeks); PL.index = b.plan.rotation[p.index]?.session ? p.index : (b.plan.rotation.findIndex((e, i) => i > p.index && e.session) + len) % len;
+  const canNext = p.week < b.plan.weeks;
+  sheet("Where you are", `<p class="small muted">Tell the app which week you are in and which day is next. Use it when a week got away from you. Nothing you logged changes.</p>
+    ${canNext ? `<button class="tp-btn tp-block" data-act="placeFresh" data-w="${p.week + 1}" data-i="${first}">Start week ${p.week + 1} fresh, from ${esc(sessionOf(b, b.plan.rotation[first].session).title)}</button><p class="small muted mt">Or set it yourself:</p>` : ""}
+    <div id="placebody">${placeBody()}</div>
+    <div class="acts"><button class="tp-btn tp-ghost" data-act="orderAsk">Change day order</button><button class="tp-btn" data-act="placeSave">Save</button></div>`);
+};
+const placeRedraw = () => { document.getElementById("placebody").innerHTML = placeBody(); };
+ACT.placeWeek = (d) => { PL.week = +d.v; placeRedraw(); };
+ACT.placeDay = (d) => { PL.index = +d.i; placeRedraw(); };
+function placeDo(week, index) {
+  if (openSession()) return toast("Finish the session you have open first");
+  const b = activeBlock(); if (!setPlace(b, week, index)) return toast("That could not be saved");
+  closeSheet(); render(); toast(`Week ${week}. Up next: ${sessionOf(b, b.plan.rotation[index].session).title}`);
+}
+ACT.placeSave = () => placeDo(PL.week, PL.index);
+ACT.placeFresh = (d) => placeDo(+d.w, +d.i);
 // Change the order of the days in your week.
 const OD = { order: [] };
 function orderList() {

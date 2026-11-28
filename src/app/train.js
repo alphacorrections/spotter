@@ -91,6 +91,13 @@ export function reorderDays(b, order) {
   touch(b);
   return true;
 }
+/** Say where you are in the plan: which week, and which day of it is up next. History is untouched. */
+export function setPlace(b, week, index) {
+  const len = b.plan.rotation.length;
+  if (!(week >= 1 && week <= b.plan.weeks) || !(index >= 0 && index < len)) return false;
+  b.position = (week - 1) * len + index; touch(b);
+  return true;
+}
 export function sessionOf(b, key) { return b.plan.sessions.find((s) => s.key === key); }
 
 /** How many rest entries sit at the block's current position. */
