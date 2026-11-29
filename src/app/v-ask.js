@@ -6,7 +6,6 @@ import { ACT, CHG, VIEWS, go, render, backTop, sect, note, icon, esc, toast } fr
 import { CLOUD } from "./cloud.js";
 import { pos, phaseForWeek, nextSession, stalls, deload, isNoGo, sizeName, hasSizes } from "./train.js";
 import { currentTarget, latestWeight } from "./v-coach.js";
-import { recovery } from "./v-wear.js";
 import { describeChanges, applyPlanChanges } from "./v-plans.js";
 
 const KEY = "spotter.ask";
@@ -20,7 +19,7 @@ const wantsPlan = (t) => /swap|chang|replac|\badd\b|remov|rework|custom|short|lo
 
 /** What Coach gets to see. Small on purpose: the plan, the last sessions, the targets. */
 function context(question) {
-  const b = activeBlock(), w = latestWeight(), n = currentTarget(), rec = recovery(), c = { me: { units: unit(), daysPerWeek: S.me.days_per_week, goal: S.me.settings.focus || b?.focus || null, equipment: gear() || "full gym", noGo: S.me.no_go.map((x) => ex(x.exercise_id).name), weight: w ? `${w.value} ${w.unit}` : null } };
+  const b = activeBlock(), w = latestWeight(), n = currentTarget(), c = { me: { units: unit(), daysPerWeek: S.me.days_per_week, goal: S.me.settings.focus || b?.focus || null, equipment: gear() || "full gym", noGo: S.me.no_go.map((x) => ex(x.exercise_id).name), weight: w ? `${w.value} ${w.unit}` : null } };
   if (n) c.target = { kcal: n.target_kcal, protein: n.protein_g, phase: n.phase };
   c.eat = Object.assign({ meals: 4, diet: "any" }, S.me.settings.eat || {}); delete c.eat.custom;
   if (b) {
@@ -40,7 +39,7 @@ function context(question) {
   const st = stalls(), dl = deload();
   if (st.length) c.levelledOff = st.map((e) => e.name);
   if (dl.due) c.easyWeekDue = dl.reasons;
-  if (rec) c.recovery = rec.text;
+  // Wearable data stays out of what Coach is sent: Oura's API terms do not allow passing its data to an AI model.
   if (b && wantsPlan(question)) {
     const have = gear(), fits = (e) => e.equipment === "none" || e.equipment === "other" || !have || have.includes(e.equipment), lib = {};
     for (const e of allExercises()) { if (e.domain !== "strength" || isNoGo(e.id) || !fits(e)) continue; (lib[(e.muscles || [])[0] || "other"] ||= []).push(e.id); }
@@ -79,7 +78,7 @@ VIEWS.ask = () => {
   if (A.status && A.status.allowed === false) return h + `<div class="glass"><div class="empty">Ask Coach is for members of the group. Join with an invite code on the Friends tab.</div></div>`;
   if (A.status && A.status.ready === false) h += note("<b>Not switched on yet.</b> Ask Coach needs its API key saved on the server. Questions will work as soon as that is done.");
   if (!A.msgs.length) {
-    h += `<div class="glass pad"><p class="muted" style="margin:0">Ask about your plan, a stalled lift, what to eat, or have Coach rework a session. Coach sees your plan, your last eight sessions and your eating target. It proposes changes and you approve them.</p></div>` +
+    h += `<div class="glass pad"><p class="muted" style="margin:0">Ask about your plan, a stalled lift, what to eat, or have Coach rework a session. Coach sees your plan, your last eight sessions and your eating target. It does not see your Oura data. It proposes changes and you approve them.</p></div>` +
       sect("Try one") + `<div class="glass">` + STARTERS.map((s, i) => `<button class="tp-row" data-act="askStarter" data-i="${i}"><span class="tp-t"><b>${esc(s)}</b></span><span class="tp-chev">${icon("chev")}</span></button>`).join("") + `</div>`;
   }
   h += `<div class="askthread">` + A.msgs.map((m, i) => m.role === "user" ? `<div class="askq">${esc(m.content)}</div>` : `<div class="aska">${rich(m.text ?? m.content)}</div>${m.action ? actionCard(m, i) : ""}`).join("") +
