@@ -171,24 +171,6 @@ Deno.serve(async (req) => {
       const n = await notify(user.id, { title: "Spotter notifications are on", body: "This is what a reminder looks like. You pick which ones you get.", tag: "test", url: "" });
       return json(n ? { ok: true, devices: n } : { ok: false, error: "No device could be reached. Turn notifications off and on again on this phone." });
     }
-    /* Someone finished a workout: tell the friends who share a group with them and asked to hear about it. */
-    if (b.action === "done") {
-      const title = String(b.title || "").replace(/\s+/g, " ").trim().slice(0, 80);
-      const me = await sql`select display_name from public.profiles where id = ${user.id}`;
-      const name = (me[0] && me[0].display_name) || "A friend";
-      // One row per friend. If any shared group is set to names only, the workout title stays out.
-      const friends = await sql`
-        select o.user_id, bool_and(m.detail_level = 'full') as full
-        from public.group_members m join public.group_members o on o.group_id = m.group_id and o.user_id <> m.user_id
-        join public.push_prefs p on p.user_id = o.user_id and p.friends
-        where m.user_id = ${user.id} group by o.user_id`;
-      let n = 0;
-      for (const f of friends) {
-        const body = f.full && title ? title + ". Open Friends to react." : "Open Friends to react.";
-        if (await once(f.user_id, "f:" + user.id + ":" + dayIn("UTC") + ":" + title, { title: name + " finished a workout", body, tag: "friend-" + user.id, url: "#friends" })) n++;
-      }
-      return json({ ok: true, told: n });
-    }
     return json({ ok: false, error: "Unknown request." });
   } catch (e) {
     return json({ ok: false, error: String((e as Error)?.message || e) });

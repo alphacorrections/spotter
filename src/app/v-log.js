@@ -1,6 +1,5 @@
 // The session screen: one card per lift, the next set ready to log with the
 // target already filled in. Also the swap, how-to and add-exercise sheets.
-import { tellFriends } from "./v-notify.js";
 import { S, save, touch, uid, ex, allExercises, openSession, lastSets, historyFor, fmtW, fmtN, unit, loadStep, imageUrl, howToUrl, nice } from "./store.js";
 import { ACT, CHG, VIEWS, go, render, backTop, sect, row, note, icon, esc, pill, tone, sheet, closeSheet, toast, chips, field, val, numVal, TP, gearName } from "./ui.js";
 import { itemPlan, itemKey, setsLogged, setsSkipped, skipSet, logSet, addExtra, unlog, finishSession, discardSession, swapNow, alternatives, isNoGo } from "./train.js";

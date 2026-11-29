@@ -8,10 +8,17 @@ import { pos, phaseForWeek, nextSession, stalls, deload, isNoGo, sizeName, hasSi
 import { currentTarget, latestWeight } from "./v-coach.js";
 import { describeChanges, applyPlanChanges } from "./v-plans.js";
 
-const KEY = "spotter.ask";
-const A = { msgs: [], busy: false, left: null, draft: "", status: null };
-try { A.msgs = JSON.parse(localStorage.getItem(KEY) || "[]").slice(-30); } catch (e) { A.msgs = []; }
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(A.msgs.slice(-30))); } catch (e) { /* storage is a convenience here */ } };
+// The chat is kept per account, so switching accounts on one phone never shows or sends someone else's.
+export const ASK_KEY = "spotter.ask.";
+const A = { msgs: [], busy: false, left: null, draft: "", status: null, key: null };
+const curKey = () => ASK_KEY + (S.owner || "local");
+function load() {
+  if (A.key === curKey()) return;
+  A.key = curKey(); A.draft = ""; A.left = null; A.status = null;
+  try { A.msgs = JSON.parse(localStorage.getItem(A.key) || "[]").slice(-30); } catch (e) { A.msgs = []; }
+}
+try { localStorage.removeItem("spotter.ask"); } catch (e) { /* the old, shared key */ }
+const keep = () => { try { localStorage.setItem(A.key || curKey(), JSON.stringify(A.msgs.slice(-30))); } catch (e) { /* storage is a convenience here */ } };
 const fn = (body) => CLOUD.api("POST", "/functions/v1/coach", body);
 
 const STARTERS = ["How is my training going?", "Which lift should I focus on this week?", "My shoulder is sore. Rework my next upper day.", "Make my next session fit in 45 minutes.", "Write me a day of eating with no fish.", "Should I take an easy week?"];
@@ -36,7 +43,7 @@ function context(question) {
   const since = new Date(Date.now() - 14 * 864e5).toISOString(), other = {};
   for (const a of finished()) if (a.domain !== "strength" && a.started_at >= since) other[a.domain] = (other[a.domain] || 0) + 1;
   c.last14days = other;
-  const st = stalls(), dl = deload();
+  const st = stalls(), dl = deload({ noWearable: true });
   if (st.length) c.levelledOff = st.map((e) => e.name);
   if (dl.due) c.easyWeekDue = dl.reasons;
   // Wearable data stays out of what Coach is sent: Oura's API terms do not allow passing its data to an AI model.
@@ -72,6 +79,7 @@ function actionCard(m, i) {
 }
 
 VIEWS.ask = () => {
+  load();
   let h = backTop("Ask Coach", A.left != null ? `${A.left} question${A.left === 1 ? "" : "s"} left today` : "Your training, in plain words", "back", A.msgs.length ? `<button class="tp-btn tp-ghost tp-sm" data-act="askClear">Clear</button>` : "");
   if (!CLOUD.ready() || !CLOUD.on()) return h + `<div class="glass"><div class="empty">Sign in to use Ask Coach. It needs your account to know who is asking.<br><button class="tp-btn tp-sm" data-act="goSettings">Sign in</button></div></div>`;
   if (A.status === null) { A.status = "loading"; fn({ action: "status", day: ymd() }).then((j) => { A.status = j; if (j && j.left != null) A.left = j.left; render(); }).catch(() => { A.status = {}; }); }
@@ -90,6 +98,7 @@ VIEWS.ask = () => {
 
 async function send(text) {
   text = String(text || "").trim();
+  load();
   if (!text || A.busy) return;
   A.msgs.push({ role: "user", content: text }); A.draft = ""; A.busy = true; keep(); render(); scrollTo(0, document.body.scrollHeight);
   try {

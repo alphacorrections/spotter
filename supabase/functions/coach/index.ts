@@ -66,7 +66,10 @@ Deno.serve(async (req) => {
     const sql = db();
     const allowed = uid === OWNER || (await sql`select 1 from public.group_members a join public.group_members b on b.group_id = a.group_id where a.user_id = ${uid} and b.user_id = ${OWNER} limit 1`).length > 0;
     const p = await req.json().catch(() => ({}));
-    const day = /^\d{4}-\d\d-\d\d$/.test(String(p.day || "")) ? String(p.day) : new Date().toISOString().slice(0, 10);
+    // The phone's own date, so the cap resets at its midnight, but only within a day of the server's.
+    // Any other date is ignored: otherwise a new date would buy a fresh set of questions.
+    const today = new Date().toISOString().slice(0, 10), near = (d: string) => Math.abs(Date.parse(d + "T00:00:00Z") - Date.parse(today + "T00:00:00Z")) <= 864e5;
+    const day = /^\d{4}-\d\d-\d\d$/.test(String(p.day || "")) && near(String(p.day)) ? String(p.day) : today;
     if (p.action === "status") {
       const u = (await sql`select n from public.ai_usage where user_id = ${uid} and day = ${day}`)[0];
       return json({ ok: true, allowed, ready: !!Deno.env.get("ANTHROPIC_API_KEY"), left: Math.max(0, CAP - (u?.n || 0)), cap: CAP });

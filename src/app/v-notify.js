@@ -112,4 +112,3 @@ ACT.pushTest = async () => {
 };
 
 /* Tell friends a workout is done. Quiet on failure: the workout is saved either way. */
-export function tellFriends(title) { if (CLOUD.ready() && CLOUD.on()) fn({ action: "done", title }).catch(() => {}); }

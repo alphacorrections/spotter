@@ -54,6 +54,7 @@ async function push() {
   }
   // Sessions go up once they are finished. One still open stays on the phone.
   for (const a of S.activities.filter((x) => x._d && !x.open)) {
+    try {
     await CLOUD.upsert("activities", [pick(a, ACTIVITY_COLS, { user_id: uid, source: a.source || "manual" })]);
     const efforts = (a.efforts || []).map((e) => pick(e, EFFORT_COLS, { activity_id: a.id, user_id: uid, kind: e.kind || "work", per_side: !!e.per_side, extra: e.extra || {} }));
     // Parents before children: a drop set points at the set it extends.
@@ -63,7 +64,13 @@ async function push() {
     await CLOUD.del("efforts", `activity_id=eq.${a.id}` + (keep.length ? `&id=not.in.(${keep.join(",")})` : ""));
     if (a.checkin) await CLOUD.upsert("session_checkins", [{ activity_id: a.id, user_id: uid, rating: a.checkin.rating, note: a.checkin.note || null }], "activity_id");
     a.pushed = 1;
-    delete a._d;
+    delete a._d; delete a._err;
+    } catch (e) {
+      // The server refused this one row. Keep it here, unsent, note why, and carry on with the rest.
+      // No status means no connection: stop as before and try again later.
+      if (!e.status || e.status >= 500 || e.status === 401) throw e;
+      a._err = String(e.message || e).slice(0, 160);
+    }
   }
   dirty = S.body.filter((x) => x._d);
   if (dirty.length) { await CLOUD.upsert("body_metrics", dirty.map((b) => ({ user_id: uid, measured_on: b.measured_on, kind: b.kind, value: b.value, unit: b.unit })), "user_id,measured_on,kind"); clean(dirty); }

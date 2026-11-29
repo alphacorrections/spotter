@@ -20,7 +20,7 @@ VIEWS.prefs = (params) => {
   if (!CLOUD.ready()) h += `<div class="glass"><div class="empty">Accounts are not switched on in this build. Your data is saved on this phone only.</div></div>`;
   else if (CLOUD.on()) {
     h += `<div class="glass">` + row({ tile: icon("cloud"), title: CLOUD.email(), sub: S.sync.error ? `Sync problem: ${S.sync.error}` : S.sync.at ? `Synced ${new Date(S.sync.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Not synced yet", right: S.sync.error ? pill("Check", "warn") : pill("On", "ok") }) +
-      `</div><div class="flex mt"><button class="tp-btn tp-ghost tp-sm" data-act="syncTap">Sync now</button><button class="tp-btn tp-ghost tp-sm" data-act="signOutAsk">Sign out</button></div>`;
+      `</div>` + ((n) => (n ? `<p class="small warnt mt">${n} session${n === 1 ? "" : "s"} could not sync. ${n === 1 ? "It is" : "They are"} safe on this phone. ${esc(S.activities.find((a) => a._err)._err)}</p>` : ""))(S.activities.filter((a) => a._err).length) + `<div class="flex mt"><button class="tp-btn tp-ghost tp-sm" data-act="syncTap">Sync now</button><button class="tp-btn tp-ghost tp-sm" data-act="signOutAsk">Sign out</button></div>`;
   } else {
     h += `<div class="glass">` + row({ tile: icon("cloud"), title: "Sign in with email", sub: CLOUD.lost ? "You were signed out. Sign in again to keep syncing." : "Back up your training and join groups. A code by email, no password.", act: "signIn" }) + `</div>`;
   }
@@ -102,6 +102,7 @@ ACT.eraseAsk = () => sheet("Erase this phone's copy?", `<p class="muted">${CLOUD
 ACT.eraseDo = (d, el) => {
   if (el.dataset.sure !== "1") { el.dataset.sure = "1"; el.textContent = "Tap again to erase"; return; }
   if (CLOUD.on()) CLOUD.signOut();
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith("spotter.ask")) localStorage.removeItem(k); } } catch (e) { /* nothing to clear */ }
   replaceState({}); resetFriends(); closeSheet(); go("onboard");
 };
 

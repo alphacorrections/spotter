@@ -93,7 +93,8 @@ function placeBody() {
 ACT.placeAsk = () => {
   const b = activeBlock(); if (!b) return;
   const p = pos(b), len = b.plan.rotation.length, first = b.plan.rotation.findIndex((e) => e.session);
-  PL.week = Math.min(p.week, b.plan.weeks); PL.index = b.plan.rotation[p.index]?.session ? p.index : (b.plan.rotation.findIndex((e, i) => i > p.index && e.session) + len) % len;
+  const nx = b.plan.rotation.findIndex((e, i) => i > p.index && e.session);   // none left this week: the first day
+  PL.week = Math.min(p.week, b.plan.weeks); PL.index = b.plan.rotation[p.index]?.session ? p.index : nx >= 0 ? nx : first;
   const canNext = p.week < b.plan.weeks;
   sheet("Where you are", `<p class="small muted">Tell the app which week you are in and which day is next. Use it when a week got away from you. Nothing you logged changes.</p>
     ${canNext ? `<button class="tp-btn tp-block" data-act="placeFresh" data-w="${p.week + 1}" data-i="${first}">Start week ${p.week + 1} fresh, from ${esc(sessionOf(b, b.plan.rotation[first].session).title)}</button><p class="small muted mt">Or set it yourself:</p>` : ""}
@@ -105,7 +106,8 @@ ACT.placeWeek = (d) => { PL.week = +d.v; placeRedraw(); };
 ACT.placeDay = (d) => { PL.index = +d.i; placeRedraw(); };
 function placeDo(week, index) {
   if (openSession()) return toast("Finish the session you have open first");
-  const b = activeBlock(); if (!setPlace(b, week, index)) return toast("That could not be saved");
+  const b = activeBlock(); if (!b.plan.rotation[index]?.session) return toast("Pick the day that is up next");
+  if (!setPlace(b, week, index)) return toast("That could not be saved");
   closeSheet(); render(); toast(`Week ${week}. Up next: ${sessionOf(b, b.plan.rotation[index].session).title}`);
 }
 ACT.placeSave = () => placeDo(PL.week, PL.index);

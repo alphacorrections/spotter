@@ -307,11 +307,12 @@ export function stalls() {
   const ids = [...new Set(b.plan.sessions.flatMap((s) => s.slots.filter((sl) => sl.role !== "finisher").map((sl) => sl.exercise)))];
   return ids.filter((id) => ex(id).load_type !== "bodyweight" && stalled(historyFor(id).map((h) => h.best))).map((id) => ex(id));
 }
-export function deload() {
+/** opts.noWearable: judge sleep only from what you typed in, never from a linked device (for anything sent to Ask Coach). */
+export function deload(opts = {}) {
   const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
   const ratings = finished().filter((a) => a.started_at >= weekAgo && a.checkin).map((a) => a.checkin.rating);
   const day = (n) => ymd(new Date(Date.now() - n * 86400000));
-  const sleep = (from, to) => { const xs = S.health.filter((h) => h.sleep_minutes && h.day <= day(from) && h.day > day(to)).map((h) => h.sleep_minutes); return xs.length >= 3 ? xs.reduce((a, c) => a + c, 0) / xs.length : null; };
+  const sleep = (from, to) => { const xs = S.health.filter((h) => h.sleep_minutes && (!opts.noWearable || !h.source || h.source === "manual") && h.day <= day(from) && h.day > day(to)).map((h) => h.sleep_minutes); return xs.length >= 3 ? xs.reduce((a, c) => a + c, 0) / xs.length : null; };
   return deloadCheck({ stalledCount: stalls().length, ratings, sleepRecent: sleep(0, 7), sleepBaseline: sleep(7, 35) });
 }
 

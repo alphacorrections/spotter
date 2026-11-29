@@ -436,6 +436,13 @@ try {
   await tap(small, `#sheet [data-act="placeDay"][data-i="${lastS}"]`); await tap(small, '#sheet [data-act="placeSave"]');
   sb = (await state(small)).blocks.find((b) => b.status === "active");
   check(sb.position === lastS, "or pick any week and the day that is up next", String(sb.position));
+  // Week and day opened on the rest days at the end of a week picks a real day, and Save works
+  await setState(small, (st) => { const b = st.blocks.find((x) => x.status === "active"); b.position = b.plan.rotation.length - 1; });
+  await small.goto(APP + "#today"); await tap(small, '[data-act="placeAsk"]');
+  const pickedIdx = +(await small.locator('#sheet .tp-row.picked').getAttribute("data-i"));
+  await tap(small, '#sheet [data-act="placeSave"]');
+  sb = (await state(small)).blocks.find((b) => b.status === "active");
+  check(!!sb.plan.rotation[pickedIdx].session && sb.plan.rotation[sb.position % sb.plan.rotation.length].session && (await small.locator("#sheet").count()) === 0, "Week and day on the last rest day picks a training day and saves without an error", String(pickedIdx));
   // ---- Day order
   const rot0 = sb.plan.rotation.map((e) => e.session || "rest");
   await setState(small, (st) => { const b = st.blocks.find((x) => x.status === "active"), len = b.plan.rotation.length, second = b.plan.rotation.filter((e) => e.session)[1].session;
@@ -539,9 +546,19 @@ try {
       const eat = "A day with no fish.\n\n```spotter-action\n" + JSON.stringify({ type: "eat_day", title: "No-fish day", items: [{ slot: "Breakfast", name: "Greek yogurt bowl", portion: "1.5 cups yogurt, berries", kcal: 390, protein: 38 }, { slot: "Lunch", name: "Chicken and rice", portion: "6 oz chicken, 1 cup rice", kcal: 555, protein: 58 }, { slot: "Dinner", name: "Steak and potato", portion: "6 oz sirloin, 200 g potato", kcal: 560, protein: 53 }] }) + "\n```";
       return route.fulfill({ json: { ok: true, left: 19, text: /eating/i.test(last) ? eat : /sore/i.test(last) ? plan : "Your bench is moving. **Keep going.**" } });
     });
-    await k.goto(APP + "#coach"); await act(k, "goAsk"); await see(k, "Try one");
+    // Oura sleep that is down, plus two rough sessions: the app itself calls for an easy week, citing sleep.
+    await setState(k, (st) => {
+      const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+      for (let n = 0; n < 35; n++) st.health.push({ day: day(n), source: "oura", sleep_minutes: n < 7 ? 300 : 480, readiness: 60, resting_hr: 55, pushed: 1 });
+      for (const r of [1, 2]) st.activities.push({ id: crypto.randomUUID(), domain: "cardio", title: "Rough run " + r, started_at: new Date(Date.now() - r * 36e5).toISOString(), ended_at: new Date(Date.now() - r * 36e5).toISOString(), duration_s: 600, efforts: [], checkin: { rating: 1, note: null } });
+    });
+    await k.goto(APP + "#coach"); await see(k, "Take an easy week");
+    check(/sleep is down/i.test(await k.locator("#app").innerText()), "test setup: the Coach page cites Oura sleep in its easy-week advice");
+    await act(k, "goAsk"); await see(k, "Try one");
     await k.fill("#askbox", "How is my bench?"); await act(k, "askSend"); await see(k, "Your bench is moving");
     check(asked.context.plan.sessions.length === 5 && asked.context.recent.length > 0 && !asked.context.library && asked.context.me.units, "a question sends Coach the plan and recent sessions, and no exercise library when it is not needed");
+    const ctxTxt = JSON.stringify(asked.context);
+    check(!/sleep|readiness|resting|oura/i.test(ctxTxt), "nothing from Oura reaches Coach, not even the sleep reason behind an easy week", (ctxTxt.match(/.{0,60}(sleep|readiness|resting|recovery|oura).{0,60}/i) || [""])[0]);
     check((await k.locator(".aska b").first().innerText()) === "Keep going." && /19 questions left/.test(await k.locator(".top").innerText()), "the answer shows with its formatting and the questions left today");
     await k.fill("#askbox", "My shoulder is sore. Rework Upper 2."); await act(k, "askSend"); await see(k, "Proposed change");
     check(Object.keys(asked.context.library || {}).length > 5 && !JSON.stringify(asked.context.library).includes("Not_A_Real"), "a request to change the plan also sends the lifts that fit your gear");
@@ -559,7 +576,35 @@ try {
     await tap(k, '[data-act="askApply"]');
     await k.goto(APP + "#eat"); await see(k, "Your day from Coach");
     check((await state(k)).me.settings.eat.custom.items.length === 3 && (await k.getByText("No-fish day").count()) >= 1, "a day of eating from Coach is saved and shows on the eating page");
+    // The chat belongs to the account: another account on this phone starts with an empty thread.
+    await setState(k, (st) => { st.owner_real = st.owner; st.owner = "00000000-0000-0000-0000-000000000abc"; });
+    await k.goto(APP + "#ask"); await see(k, "Try one");
+    check((await k.locator(".askq").count()) === 0, "after switching accounts, Ask Coach shows an empty thread, not the last person's");
+    await setState(k, (st) => { st.owner = st.owner_real; delete st.owner_real; });
+    await k.goto(APP + "#ask"); await k.locator(".askq").first().waitFor();
+    check((await k.locator(".askq").count()) >= 3, "and switching back brings your own thread back");
     await k.unroute("**/functions/v1/coach"); await k.goto(APP + "#today");
+    // One session the server refuses does not hold up the rest of the backup.
+    await setState(k, (st) => {
+      const t = new Date(Date.now() - 3 * 36e5).toISOString();
+      st.activities.push({ id: "11111111-1111-4111-8111-111111111111", domain: "cardio", title: "Refused row", started_at: t, ended_at: t, duration_s: 600, efforts: [], _d: 1 });
+      st.activities.push({ id: "22222222-2222-4222-8222-222222222222", domain: "cardio", title: "Good row after it", started_at: t, ended_at: t, duration_s: 900, efforts: [], _d: 1 });
+      st.body.push({ kind: "waist", value: 33, unit: "in", measured_on: new Date().toISOString().slice(0, 10), _d: 1 });
+    });
+    await k.route("**/rest/v1/activities?**", async (route) => {
+      const body = route.request().method() === "POST" ? JSON.parse(route.request().postData() || "[]") : [];
+      if (body[0] && body[0].title === "Refused row") return route.fulfill({ status: 400, json: { message: "new row violates check constraint" } });
+      return route.continue();
+    });
+    await k.goto(APP + "#prefs"); await act(k, "syncTap"); await k.waitForTimeout(1500);
+    const goodUp = String(await sql(`select count(*) from public.activities where id = '22222222-2222-4222-8222-222222222222'`)).trim();
+    const waistUp = String(await sql(`select count(*) from public.body_metrics m join public.profiles p on p.id = m.user_id where p.display_name = 'Kevin' and m.kind = 'waist'`)).trim();
+    const refused = (await state(k)).activities.find((a) => a.title === "Refused row");
+    check(goodUp === "1" && waistUp === "1", "sessions and body numbers after a refused row still reach the server", goodUp + " / " + waistUp);
+    check(refused && refused._d === 1 && /check constraint/.test(refused._err || "") && /1 session could not sync/.test(await k.locator("#app").innerText()), "the refused session stays on the phone, unsent, and Settings says so");
+    await k.unroute("**/rest/v1/activities?**");
+    await setState(k, (st) => { st.activities = st.activities.filter((a) => a.title !== "Refused row"); });
+    await k.goto(APP + "#today");
     // ---- Profile picture
     await k.goto(APP + "#prefs"); await tap(k, '[data-act="setPage"][data-p="profile"]');
     await k.locator("#setphoto").waitFor({ state: "attached" });
