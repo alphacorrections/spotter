@@ -1,7 +1,7 @@
 // Today: the one screen that answers "what do I do now?"
 import { S, ex, ymd, nice, finished, activeBlock, fmtW, unit , inEasyWeek } from "./store.js";
 import { ACT, VIEWS, go, render, top, sect, row, note, icon, esc, pill, toast, sheet, closeSheet } from "./ui.js";
-import { todayState, startSession, startFreeSession, specFor, targetsFor, skipRest, gap, stalls, deload, stepGoal, stepsByDay, pos, phaseForWeek, nextSession , easyWeek } from "./train.js";
+import { todayState, startSession, startFreeSession, specFor, targetsFor, skipRest, gap, stalls, deload, stepGoal, stepsByDay, pos, phaseForWeek, nextSession , easyWeek , sessionOf } from "./train.js";
 import { FOCUS, TECH } from "./words.js";
 import { currentTarget } from "./v-coach.js";
 import { CLOUD } from "./cloud.js";
@@ -158,14 +158,16 @@ VIEWS.today = () => {
   } else {
     const s = st.session, wk = Math.min(st.pos.week, b.plan.weeks);
     const count = s.slots.filter((x) => specFor(b.plan, x.key, wk).active).length;
-    hero = `<div class="glass hero tp-rise"><span class="shine"></span><div class="label">Up next</div><div class="heroT">${esc(s.title)}</div>
-      <div class="small muted">${esc(s.subtitle || "")} · ${count} lifts · ${esc(FOCUS[b.focus].name)}</div>
+    const ew = easyWeek(b), rs = ew && sessionOf(b, b.plan.rotation[ew.resume.index].session);
+    hero = `<div class="glass hero tp-rise"><span class="shine"></span><div class="label">${ew ? "Easy week · optional" : "Up next"}</div><div class="heroT">${esc(s.title)}${ew ? " (easy)" : ""}</div>
+      <div class="small muted">${ew ? `Lift light if you want, or skip it: rest, yoga and cardio count. Nothing moves until you train. ${esc(nice(nextDay(ew.to)))} you start week ${ew.resume.week}, ${esc(rs ? rs.title : "day one")}.` : `${esc(s.subtitle || "")} · ${count} lifts · ${esc(FOCUS[b.focus].name)}`}</div>
       <div class="flex mt"><button class="tp-btn big1" data-act="start">${icon("play")} Start session</button><button class="tp-btn tp-ghost" data-act="otherDay">Do a different day</button></div></div>`;
   }
   const backup = CLOUD.ready() && !CLOUD.on() ? `<div class="glass" style="margin-bottom:12px">` + row({ tile: icon("cloud"), title: "Not backed up yet", sub: "Sign in with your email to save your training and join a group", act: "signIn" }) + `</div>` : "";
   return top("Today", sub, topIcons()) + backup + hero + coachCard(st) + weekCard(st) + body + hybridCard() + alsoToday();
 };
 
+const nextDay = (d) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10); };
 ACT.goPlans = () => go("plans");
 ACT.start = () => { const st = todayState(); if (st.kind === "session") { startSession(st.block, st.session.key); go("log"); } };
 ACT.resume = () => go("log");
