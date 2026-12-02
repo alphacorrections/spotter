@@ -1,6 +1,6 @@
 // Where the plan, the history and the coaching rules meet. Screens call these;
 // nothing here touches the page.
-import { S, touch, save, uid, ymd, daysBetween, ex, activeBlock, openSession, finished, historyFor, lastSets, lastStrengthDay, loadStep, incFor, unit, gear, inEasyWeek } from "./store.js";
+import { S, touch, save, uid, ymd, daysBetween, ex, activeBlock, openSession, finished, historyFor, lastSets, lastStrengthDay, loadStep, incFor, unit, gear, inEasyWeek , touchMe } from "./store.js";
 import { slotSpec, planSets, blockPosition, verdict, e1rm, phaseForWeek } from "../engine/progression.mjs";
 import { stalled, deloadCheck, gapRule, stepTarget } from "../engine/coach.mjs";
 
@@ -362,3 +362,35 @@ export function stepGoal() {
 }
 
 export { e1rm, phaseForWeek };
+
+// ---- Rest between sets. The plan sets a base per lift; the person picks Short, Standard or Long,
+// and can nudge a single lift with the timer's -30 / +30.
+export const REST_MODES = [["short", "Short"], ["standard", "Standard"], ["long", "Long"]];
+const r15 = (s) => Math.round(s / 15) * 15;
+export function restScale(base, mode) {
+  if (!base) return base;
+  if (mode === "short") return Math.max(Math.min(base, 60), r15(base * 0.7));
+  if (mode === "long") return r15(base >= 120 ? base * 1.2 : base * 1.6);
+  return base;
+}
+export function restFor(spec) {
+  const st = S.me.settings, own = st.restLift && st.restLift[spec.exercise];
+  return own || restScale(spec.restS, st.rest || "standard");
+}
+export function setLiftRest(exercise, secs) {
+  const st = S.me.settings; st.restLift ||= {};
+  st.restLift[exercise] = Math.min(600, Math.max(30, secs)); touchMe();
+  return st.restLift[exercise];
+}
+/** Count sets where the timer was cut short and the reps still came. Enough of them earns the Short suggestion. */
+export function noteRest(gap, planned, hit) {
+  if (!planned || gap == null || gap < 20 || gap > planned * 3) return;   // quick taps are corrections, long gaps are breaks
+  const st = S.me.settings, t = (st.restSeen ||= { short: 0, n: 0 });
+  t.n++; if (gap < planned * 0.75 && hit) t.short++;
+  if (t.n > 40) { t.n = Math.round(t.n / 2); t.short = Math.round(t.short / 2); }
+  touchMe();
+}
+export function suggestShortRest() {
+  const st = S.me.settings, t = st.restSeen;
+  return (st.rest || "standard") !== "short" && !st.restHintNo && t && t.n >= 15 && t.short / t.n >= 0.7;
+}

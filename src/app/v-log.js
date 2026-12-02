@@ -1,8 +1,8 @@
 // The session screen: one card per lift, the next set ready to log with the
 // target already filled in. Also the swap, how-to and add-exercise sheets.
-import { S, save, touch, uid, ex, allExercises, openSession, lastSets, historyFor, fmtW, fmtN, unit, loadStep, imageUrl, howToUrl, nice } from "./store.js";
+import { S, save, touch, uid, ex, allExercises, openSession, lastSets, historyFor, fmtW, fmtN, unit, loadStep, imageUrl, howToUrl, nice , touchMe } from "./store.js";
 import { ACT, CHG, VIEWS, go, render, backTop, sect, row, note, icon, esc, pill, tone, sheet, closeSheet, toast, chips, field, val, numVal, TP, gearName } from "./ui.js";
-import { itemPlan, itemKey, setsLogged, setsSkipped, skipSet, logSet, addExtra, unlog, finishSession, discardSession, swapNow, alternatives, isNoGo } from "./train.js";
+import { itemPlan, itemKey, setsLogged, setsSkipped, skipSet, logSet, addExtra, unlog, finishSession, discardSession, swapNow, alternatives, isNoGo , restFor, setLiftRest, noteRest, suggestShortRest } from "./train.js";
 import { TECH, RATING, whyTarget, EQUIPMENT } from "./words.js";
 import { verdict } from "../engine/progression.mjs";
 import { prepFor } from "../engine/prep.mjs";
@@ -33,7 +33,7 @@ ACT.coolOpen = () => {
 
 const VERDICT = { first: ["First time", "plain"], beat: ["Beat it", "ok"], held: ["Held", "plain"], big_jump: ["Big jump", "warn"], down: ["Down", "bad"] };
 const EXTRA_KIND = { drop_set: "drop", double_drop: "drop", rest_pause: "rest_pause", rest_pause_stretch: "rest_pause", myo_reps: "myo", lengthened_partials: "partials" };
-const REST = { until: 0, timer: null };
+const REST = { until: 0, timer: null, secs: 0, ex: null };
 
 function draft(a, item, n, targets) {
   const d = (a.draft[itemKey(item)] ||= {});
@@ -166,10 +166,12 @@ ACT.logSet = (d) => {
   const { a, item, spec, targets } = ctx(d), n = +d.n, cur = draft(a, item, n, targets), bw = spec.load === "bodyweight";
   if (cur.reps == null || cur.reps <= 0) return toast(spec.measure === "seconds" ? "Enter how many seconds" : "Enter your reps first");
   if (!bw && cur.weight == null) return toast("Enter the weight first. Tap − for body weight.");
+  const prev = a.efforts.filter((e) => e.kind === "work" && e.logged_at).sort((x, y) => (x.logged_at < y.logged_at ? -1 : 1)).pop();
+  if (prev && REST.secs) noteRest((Date.now() - Date.parse(prev.logged_at)) / 1000, REST.secs, cur.reps >= ((targets[n - 1] || {}).reps || 0));
   logSet(a, item, n, bw ? null : cur.weight, cur.reps);
   delete a.draft[itemKey(item)][n];
   render();
-  startRest(spec.restS);
+  startRest(restFor(spec), spec.exercise);
 };
 ACT.unlog = (d) => { unlog(openSession(), d.id); render(); };
 ACT.liftFold = (d) => { const a = openSession(), k = itemKey(a.items[+d.i]); (a.fold ||= {})[k] = d.shut ? "shut" : "open"; save(); render(); };
@@ -207,9 +209,10 @@ ACT.extraSave = (d) => {
 };
 
 // ---------------------------------------------------------------- rest timer
-function startRest(seconds) {
+function startRest(seconds, exercise) {
   if (!seconds) return;
-  REST.until = Date.now() + seconds * 1000;
+  REST.until = Date.now() + seconds * 1000; REST.secs = seconds; REST.ex = exercise;
+  const el = document.getElementById("restchip"); if (el) el.innerHTML = "";
   clearInterval(REST.timer);
   REST.timer = setInterval(tickRest, 500);
   tickRest();
@@ -224,9 +227,23 @@ function tickRest() {
   }
   if (!el) return;
   el.hidden = false;
-  el.innerHTML = `${icon("timer")}<b class="num">${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}</b><span>rest</span><button data-act="restSkip" aria-label="Skip rest">Skip</button>`;
+  const t = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`, num = el.querySelector(".num");
+  if (num) { num.textContent = t; return; }    // only the numbers change, so the buttons stay tappable
+  el.innerHTML = `<div class="restrow">${icon("timer")}<b class="num">${t}</b><button data-act="restNudge" data-v="-30" aria-label="30 seconds less">−30</button><button data-act="restNudge" data-v="30" aria-label="30 seconds more">+30</button><button data-act="restSkip" aria-label="Skip rest">Skip</button></div>`
+    + (suggestShortRest() ? `<div class="resthint">You often rest less than this and still hit your reps. <button data-act="restShort">Use Short rest</button><button data-act="restHintNo" aria-label="No thanks">No</button></div>` : "");
 }
 ACT.restSkip = () => { REST.until = 0; tickRest(); };
+// Nudge this rest, and remember it for this lift.
+ACT.restNudge = (d) => {
+  if (!REST.ex) return;
+  const to = setLiftRest(REST.ex, REST.secs + +d.v);
+  REST.until += (to - REST.secs) * 1000; REST.secs = to;
+  if (REST.until <= Date.now()) REST.until = Date.now() + 1000;
+  tickRest(); toast(`${ex(REST.ex).name}: ${fmtRest(to)} rest from now on`);
+};
+ACT.restShort = () => { S.me.settings.rest = "short"; touchMe(); const el = document.getElementById("restchip"); if (el) el.innerHTML = ""; tickRest(); toast("Rest set to Short. Change it in Settings, Rest between sets."); };
+ACT.restHintNo = () => { S.me.settings.restHintNo = 1; touchMe(); const el = document.getElementById("restchip"); if (el) el.innerHTML = ""; tickRest(); };
+export const fmtRest = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s} sec`);
 
 // ---------------------------------------------------------------- why and how
 ACT.why = (d) => {

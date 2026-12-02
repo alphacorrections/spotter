@@ -1,13 +1,13 @@
 // Settings, the account sign-in, and the first-run setup.
-import { S, save, saveNow, touchMe, replaceState, exportData, ex, templates, ago } from "./store.js";
+import { S, save, saveNow, touchMe, replaceState, exportData, ex, templates, ago , activeBlock } from "./store.js";
 import { ACT, CHG, VIEWS, go, render, backTop, sect, row, note, icon, esc, pill, sheet, closeSheet, toast, chips, field, val, TG , face } from "./ui.js";
 import { CLOUD } from "./cloud.js";
 import { CONFIG } from "./config.js";
 import { SYNC, syncNow } from "./sync.js";
-import { startBlock } from "./train.js";
+import { startBlock , REST_MODES, restScale } from "./train.js";
 import { FOCUS, EQUIPMENT } from "./words.js";
 import { recommended } from "./v-plans.js";
-import { openPicker } from "./v-log.js";
+import { openPicker , fmtRest } from "./v-log.js";
 import { resetFriends } from "./v-friends.js";
 
 const ALL_GEAR = EQUIPMENT.map(([k]) => k);
@@ -29,6 +29,7 @@ VIEWS.prefs = (params) => {
     r({ tile: icon("pencil"), title: "Profile", sub: `${me.display_name || "No name yet"} · ${me.units === "kg" ? "kilos" : "pounds"}`, act: "setPage", data: { p: "profile" } }) + `</div>`;
   h += sect("Training") + `<div class="glass">` +
     r({ tile: icon("dumbbell"), title: "Gym and schedule", sub: `${gear ? gear + " kinds of equipment" : "All equipment"} · ${me.days_per_week ? me.days_per_week + " days a week" : "days not set"}`, act: "setPage", data: { p: "gym" } }) +
+    r({ tile: icon("timer"), title: "Rest between sets", sub: `${{ short: "Short", long: "Long" }[me.settings.rest] || "Standard"}${Object.keys(me.settings.restLift || {}).length ? ` · ${Object.keys(me.settings.restLift).length} lift${Object.keys(me.settings.restLift).length === 1 ? "" : "s"} set by hand` : ""}`, act: "setPage", data: { p: "rest" } }) +
     r({ tile: icon("close"), title: "No-go list", sub: me.no_go.length ? `${me.no_go.length} lift${me.no_go.length === 1 ? "" : "s"} kept out of your plans` : "Lifts to keep out of your training", act: "setPage", data: { p: "nogo" } }) + `</div>`;
   h += sect("Connections") + `<div class="glass">` +
     r({ tile: icon("moon"), title: "Wearables", sub: "Link Oura for sleep and recovery", act: "goWear" }) +
@@ -45,7 +46,7 @@ VIEWS.prefs = (params) => {
 // One topic per page, so Settings itself stays a short menu.
 const PAGES = {
   profile: ["Profile", "Your name, units and weight jumps"], gym: ["Gym and schedule", "What you train with, and how often"],
-  nogo: ["No-go list", "Lifts kept out of your plans"], look: ["Look", "Dark or light, and color"],
+  nogo: ["No-go list", "Lifts kept out of your plans"], rest: ["Rest between sets", "How long the timer runs"], look: ["Look", "Dark or light, and color"],
 };
 function settingsPage(pg) {
   const me = S.me, mode = TG.look.get().mode || "dark";
@@ -61,6 +62,13 @@ function settingsPage(pg) {
   } else if (pg === "gym") {
   h += `<div class="glass pad"><p class="small muted">Used to mark plans that fit and to filter swaps. Leave it empty if you have everything.</p>${chips("setGear", EQUIPMENT, me.equipment, true)}
     <label class="tp-label">Training days a week</label>${chips("setDays", [2, 3, 4, 5, 6, 7].map((n) => [String(n), String(n)]), String(me.days_per_week || ""))}</div>`;
+  } else if (pg === "rest") {
+    const mode = me.settings.rest || "standard", b = activeBlock(), roles = (b && b.plan.roles) || { primary: { rest_s: 150 }, accessory: { rest_s: 75 } };
+    const main = roles.primary?.rest_s || 150, acc = roles.accessory?.rest_s || 75, own = Object.entries(me.settings.restLift || {});
+    h += `<div class="glass pad"><div class="seg">${REST_MODES.map(([v, l]) => `<button type="button" data-act="setRest" data-v="${v}" class="${mode === v ? "on" : ""}">${l}</button>`).join("")}</div>
+      <table class="resttab mt"><tr><th></th><th>Main lifts</th><th>Accessories</th></tr>${REST_MODES.map(([v, l]) => `<tr class="${mode === v ? "on" : ""}"><td>${l}</td><td>${fmtRest(restScale(main, v))}</td><td>${fmtRest(restScale(acc, v))}</td></tr>`).join("")}</table>
+      <p class="small muted mt">Times for ${b ? esc(b.title) : "most plans"}. Past about 90 seconds, longer rest adds little for accessories. Main lifts gain from 2 to 3 minutes, since you get more reps on the next set. The timer is a guide: it buzzes and never stops you logging.</p></div>`
+      + (own.length ? sect("Set by hand") + `<div class="glass">` + own.map(([id, s]) => row({ tile: icon("timer"), title: ex(id).name, sub: fmtRest(s) + " rest", act: "restLiftDrop", data: { id }, chev: false, right: `<span class="small muted">Reset</span>` })).join("") + `</div>` : `<p class="small muted">Tap −30 or +30 on the timer during a set to change one lift. It's remembered here.</p>`);
   } else if (pg === "nogo") {
   h += `<div class="acts" style="margin-bottom:12px"><button class="tp-btn tp-sm" data-act="noGoAdd">+ Add a lift</button></div>` + (me.no_go.length ? `<div class="glass">` + me.no_go.map((n, i) => row({ tile: icon("close"), title: ex(n.exercise_id).name, sub: `${n.reason === "pain" ? "Swapped for pain" : "Avoid"} · since ${n.since || "a while ago"}`, act: "noGoDrop", data: { i }, chev: false, right: `<span class="tp-pill tp-plain">Allow again</span>` })).join("") + `</div>`
     : `<div class="glass"><div class="empty">Lifts to keep out of your training. Add one here, or swap a lift mid-session and pick It hurts.</div></div>`);
@@ -70,6 +78,8 @@ function settingsPage(pg) {
   return h;
 }
 ACT.setPage = (d) => go("prefs", { p: d.p });
+ACT.setRest = (d) => { S.me.settings.rest = d.v; touchMe(); render(); };
+ACT.restLiftDrop = (d) => { delete (S.me.settings.restLift || {})[d.id]; touchMe(); render(); toast("Back to the plan's rest for that lift"); };
 ACT.setSave = () => {
   const name = val("setname"), up = parseFloat(val("setup")), low = parseFloat(val("setlow"));
   if (!name) return toast("Enter a name");

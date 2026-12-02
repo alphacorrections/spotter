@@ -260,7 +260,7 @@ try {
   check((await k.locator("#sheet .calrow").count()) >= 1, "tapping a day says what happened");
   await k.locator("#sheet [data-close]").first().click(); await k.goto(APP + "#today");
   await act(k, "goSettings");
-  check((await k.locator('[data-act="setPage"]').count()) === 4 && (await k.locator("#setname").count()) === 0, "Settings is a short menu of topics");
+  check((await k.locator('[data-act="setPage"]').count()) === 5 && (await k.locator("#setname").count()) === 0, "Settings is a short menu of topics");
   await act(k, "setPage", '[data-p="nogo"]'); check((await k.locator('[data-act="noGoAdd"]').count()) === 1, "the no-go list has its own page with an Add button");
   await act(k, "goSettings"); await act(k, "setPage", '[data-p="look"]'); await act(k, "setMode", '[data-v="light"]');
   check((await k.evaluate(() => document.documentElement.getAttribute("data-theme"))) === "light", "light mode switches on");
@@ -465,6 +465,26 @@ try {
     const full = slot0.sets ?? (b1.plan.roles?.[slot0.role]?.sets) ?? 3;
     check(nSets < full && nSets >= 1 && /Easy week/.test(await small.locator("#app").innerText()), "easy-week sessions have fewer sets and say to keep it easy", nSets + " of " + full);
     check(+w0 === 100, "and the weight is from your last normal session, not the easy one", w0);
+    // ---- Rest: nudge one lift, the Short suggestion, and the Settings page
+    await setState(small, (st) => { st.me.settings.rest = "standard"; st.me.settings.restSeen = { n: 20, short: 18 }; delete st.me.settings.restHintNo; delete st.me.settings.restLift; });
+    await small.goto(APP + "#today"); await act(small, "resume"); await small.locator("#lift0").waitFor();
+    await act(small, "logSet", '[data-i="0"]'); await small.locator("#restchip .num").waitFor();
+    const secs = async () => { const [m, x] = (await small.locator("#restchip .num").innerText()).split(":"); return +m * 60 + +x; };
+    const s0 = await secs();
+    await snap(small, "rest-hint", 390);
+    check(await small.locator("#restchip .resthint").isVisible(), "after many short rests that still hit the reps, the timer offers Short rest");
+    await tap(small, '#restchip [data-act="restNudge"][data-v="30"]');
+    const s1 = await secs(), own = (await state(small)).me.settings.restLift || {};
+    check(s1 >= s0 + 25 && own[slot0.exercise] >= 60, "+30 adds time now and remembers it for that lift", s0 + " to " + s1 + " " + JSON.stringify(own));
+    await tap(small, '#restchip [data-act="restShort"]');
+    check((await state(small)).me.settings.rest === "short" && (await small.locator("#restchip .resthint").count()) === 0, "Use Short rest switches the setting and the offer goes away");
+    await small.goto(APP + "#prefs"); await act(small, "setPage", '[data-p="rest"]');
+    check((await small.locator(".resttab tr").count()) === 4 && /2:30/.test(await small.locator(".resttab").innerText()) && (await small.locator('[data-act="restLiftDrop"]').count()) === 1, "Settings shows Short, Standard and Long times for your plan, and the lift you set by hand");
+    await snap(small, "rest-settings", 390);
+    await tap(small, '[data-act="setRest"][data-v="long"]'); await tap(small, '[data-act="restLiftDrop"]');
+    const st2 = (await state(small)).me.settings;
+    check(st2.rest === "long" && !Object.keys(st2.restLift || {}).length, "you can pick a rest length and reset a lift");
+    await setState(small, (st) => { delete st.me.settings.rest; delete st.me.settings.restSeen; delete st.me.settings.restLift; });
     await small.goto(APP + "#today"); await act(small, "cancelAsk"); await act(small, "discard");
     await act(small, "easyEnd");
     eb = (await state(small)).blocks.find((b) => b.status === "active");

@@ -46,6 +46,10 @@
 .liftfoot{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .restchip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:45;display:flex;align-items:center;gap:9px;background:var(--tp-solid);color:var(--tp-solid-ink);border-radius:99px;padding:9px 9px 9px 15px;box-shadow:0 10px 28px rgba(0,0,0,.35);font-size:14px}
 .restchip[hidden]{display:none}
+.restchip:has(.resthint){flex-direction:column;border-radius:22px;padding:9px 12px}
+.restrow{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.resthint{width:250px;max-width:calc(100vw - 64px);font-size:13px;line-height:1.35;padding:4px 0 2px;text-align:center}
+.resthint button{margin:6px 3px 0}
 .restspace{height:84px}
 .restchip svg{width:18px;height:18px} .restchip b{font-family:var(--tp-display);font-size:17px}
 .restchip button{border:0;border-radius:99px;background:rgba(0,0,0,.1);color:inherit;font:600 13px var(--tp-font);padding:8px 13px;min-height:36px;cursor:pointer}
@@ -222,3 +226,5 @@ html,body,#app,button,a,label,input,select,textarea,.tp-row,.chip{touch-action:m
 .stp,.stp button,.logbtn,.pillbtn,.skipbtn,.foldbtn,.ibtn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 
 .tp-row.picked{background:color-mix(in srgb,var(--hi) 14%,transparent)}
+
+.resttab{width:100%;border-collapse:collapse;font-size:14px}.resttab th,.resttab td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--tp-line,rgba(127,127,127,.2))}.resttab th{font-weight:600;font-size:12px;opacity:.7}.resttab tr.on td{font-weight:700}
