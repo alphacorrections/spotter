@@ -125,9 +125,13 @@ export function finished(domain) {
 
 // ---------------------------------------------------------------- history
 /** Every finished session that included this lift, oldest first, with its work sets and best e1RM. */
+/** Easy weeks, from every plan: [{ from, to }] as yyyy-mm-dd. Sets lifted in one never set future targets. */
+export function easyWeeks() { return S.blocks.flatMap((b) => (b.plan && b.plan.deloads) || []); }
+export function inEasyWeek(when) { const d = typeof when === "string" && when.length === 10 ? when : ymd(new Date(when)); return easyWeeks().some((w) => d >= w.from && d <= w.to); }
 export function historyFor(exerciseId) {
   const out = [];
   for (const a of finished("strength")) {
+    if (inEasyWeek(a.started_at)) continue;
     const sets = (a.efforts || []).filter((e) => e.exercise_id === exerciseId && e.kind === "work" && e.reps != null)
       .sort((x, y) => x.seq - y.seq).map((e) => ({ weight: e.weight, reps: e.reps }));
     if (!sets.length) continue;

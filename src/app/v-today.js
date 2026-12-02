@@ -1,7 +1,7 @@
 // Today: the one screen that answers "what do I do now?"
-import { S, ex, ymd, nice, finished, activeBlock, fmtW, unit } from "./store.js";
+import { S, ex, ymd, nice, finished, activeBlock, fmtW, unit , inEasyWeek } from "./store.js";
 import { ACT, VIEWS, go, render, top, sect, row, note, icon, esc, pill, toast, sheet, closeSheet } from "./ui.js";
-import { todayState, startSession, startFreeSession, specFor, targetsFor, skipRest, gap, stalls, deload, stepGoal, stepsByDay, pos, phaseForWeek, nextSession } from "./train.js";
+import { todayState, startSession, startFreeSession, specFor, targetsFor, skipRest, gap, stalls, deload, stepGoal, stepsByDay, pos, phaseForWeek, nextSession , easyWeek } from "./train.js";
 import { FOCUS, TECH } from "./words.js";
 import { currentTarget } from "./v-coach.js";
 import { CLOUD } from "./cloud.js";
@@ -88,7 +88,7 @@ function weekCard(st) {
   if (p.done) return "";
   const rot = b.plan.rotation, wk = Math.min(p.week, b.plan.weeks), base = b.position - p.index;
   if (WK.block !== b.id || WK.week !== wk || WK.sel == null || WK.sel >= rot.length) Object.assign(WK, { block: b.id, week: wk, sel: p.index });
-  const did = (key) => S.activities.find((a) => a.block_id === b.id && a.week === wk && a.session_key === key && a.ended_at);
+  const did = (key) => S.activities.find((a) => a.block_id === b.id && a.week === wk && a.session_key === key && a.ended_at && (!inEasyWeek(a.started_at) || easyWeek(b)) && !(b.plan.placed_at && a.started_at < b.plan.placed_at));
   let dayNo = 0, done = 0, total = 0;
   const tabs = rot.map((e, i) => {
     const ses = e.session ? b.plan.sessions.find((x) => x.key === e.session) : null;
@@ -103,7 +103,9 @@ function weekCard(st) {
   let detail;
   if (!ses) detail = `<div class="glass"><div class="empty">Rest day. Walk, stretch, eat, sleep.</div></div>`;
   else detail = sessionPreview(b, ses, wk) + (a ? `<p class="small muted mt">Done ${nice(a.started_at)}.</p>` : WK.sel !== p.index && st.kind !== "open" ? `<div class="acts mt"><button class="tp-btn tp-ghost tp-sm" data-act="weekStart" data-i="${WK.sel}">Do this one today instead</button></div>` : "");
+  const ew = easyWeek(b);
   return sect(`Week ${wk}`, `<button data-act="placeAsk">Change week or day</button> <button data-act="goCalendar">Calendar</button>`) +
+    (ew ? `<div class="liftnote hi" style="margin-bottom:10px"><b>Easy week until ${esc(nice(ew.to))}.</b> A third fewer sets, last time's weights, nothing pushed to failure. These sessions won't set your targets. Then week ${ew.resume.week} starts fresh.<br><button class="tp-btn tp-sm mt" data-act="easyEnd">End it early</button></div>` : "") +
     `<div class="wkstats"><span><b>${done}</b> of ${total} sessions</span><span><b>${other}</b> other in 7 days</span><span><b>${stepGoal().toLocaleString()}</b> step target</span></div>` +
     `<div class="wkstrip">${tabs}</div>` + detail;
 }

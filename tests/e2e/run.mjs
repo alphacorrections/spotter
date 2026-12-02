@@ -443,6 +443,34 @@ try {
   await tap(small, '#sheet [data-act="placeSave"]');
   sb = (await state(small)).blocks.find((b) => b.status === "active");
   check(!!sb.plan.rotation[pickedIdx].session && sb.plan.rotation[sb.position % sb.plan.rotation.length].session && (await small.locator("#sheet").count()) === 0, "Week and day on the last rest day picks a training day and saves without an error", String(pickedIdx));
+  // ---- Easy week: fewer sets at last time's weights, those sessions don't set targets, then a fresh start
+  {
+    const b1 = (await state(small)).blocks.find((b) => b.status === "active"), len = b1.plan.rotation.length, first = b1.plan.rotation.findIndex((e) => e.session);
+    const ses = b1.plan.sessions.find((x) => x.key === b1.plan.rotation[first].session), slot0 = ses.slots[0], ago = (n) => new Date(Date.now() - n * 864e5).toISOString();
+    await setState(small, (st, a) => { const b = st.blocks.find((x) => x.status === "active"); b.position = a.len + a.first; b.last_done = null;
+      st.activities.push({ id: crypto.randomUUID(), domain: "strength", title: "before", block_id: b.id, week: 1, session_key: a.key, started_at: a.t, ended_at: a.t, duration_s: 60, efforts: [1, 2, 3].map((n) => ({ exercise_id: a.ex, kind: "work", seq: n, weight: 100, reps: 10 })) }); },
+      { len, first, key: ses.key, ex: slot0.exercise, t: ago(3) });
+    await small.goto(APP + "#plans"); await act(small, "easyAsk");
+    check(/Training around pain/.test(await small.locator("#sheet").innerText()), "Easy week explains itself and what to do about a lift that hurts");
+    await tap(small, '#sheet [data-act="easyWeekPick"][data-v="1"]'); await tap(small, '#sheet [data-act="easyDo"]');
+    let eb = (await state(small)).blocks.find((b) => b.status === "active"), dl = eb.plan.deloads || [];
+    check(dl.length === 1 && dl[0].resume.week === 1 && new Date(dl[0].to + "T12:00").getDay() === 6 && eb.position === len + first, "an easy week runs to Saturday, remembers where to pick up, and leaves your place alone", JSON.stringify(dl));
+    await small.goto(APP + "#today"); await see(small, "Easy week until");
+    // A session logged in the easy week, lighter than before
+    await setState(small, (st, a) => { const b = st.blocks.find((x) => x.status === "active");
+      st.activities.push({ id: crypto.randomUUID(), domain: "strength", title: "easy", block_id: null, week: null, session_key: null, started_at: a.t, ended_at: a.t, duration_s: 60, efforts: [1, 2].map((n) => ({ exercise_id: a.ex, kind: "work", seq: n, weight: 45, reps: 5 })) }); },
+      { key: ses.key, ex: slot0.exercise, t: new Date(Date.now() - 60e3).toISOString() });
+    await small.goto(APP + "#today"); await small.locator('[data-act="start"], [data-act="startNext"]').first().click(); await small.locator("#lift0").waitFor();
+    const nSets = await small.locator('#lift0 input[data-f="weight"]').count(), w0 = await small.locator('#lift0 input[data-f="weight"]').first().inputValue();
+    const full = slot0.sets ?? (b1.plan.roles?.[slot0.role]?.sets) ?? 3;
+    check(nSets < full && nSets >= 1 && /Easy week/.test(await small.locator("#app").innerText()), "easy-week sessions have fewer sets and say to keep it easy", nSets + " of " + full);
+    check(+w0 === 100, "and the weight is from your last normal session, not the easy one", w0);
+    await small.goto(APP + "#today"); await act(small, "cancelAsk"); await act(small, "discard");
+    await act(small, "easyEnd");
+    eb = (await state(small)).blocks.find((b) => b.status === "active");
+    check(eb.position === first && !eb.plan.deloads.some((w) => !w.ended) && (await small.locator("text=Easy week until").count()) === 0, "ending the easy week starts the plan fresh at the week you picked", String(eb.position));
+    await setState(small, (st) => { st.activities = st.activities.filter((a) => a.title !== "before" && a.title !== "easy"); });
+  }
   // ---- Day order
   const rot0 = sb.plan.rotation.map((e) => e.session || "rest");
   await setState(small, (st) => { const b = st.blocks.find((x) => x.status === "active"), len = b.plan.rotation.length, second = b.plan.rotation.filter((e) => e.session)[1].session;
@@ -544,6 +572,9 @@ try {
         { op: "swap", slot: "upper_2.bench", to: "Dumbbell_Bench_Press", why: "easier on the shoulder" }, { op: "swap", slot: "upper_2.row", to: "Not_A_Real_Lift" }, { op: "remove", slot: "upper_2.finisher" },
         { op: "add", session: "upper_2", exercise: "Reverse_Flyes", sets: 3, reps: [12, 15] }, { op: "sets", slot: "upper_2.fly", sets: 2 }, { op: "reps", slot: "upper_2.curl", reps: [12, 15] }, { op: "nuke", slot: "upper_2.curl" }] }) + "\n```";
       const eat = "A day with no fish.\n\n```spotter-action\n" + JSON.stringify({ type: "eat_day", title: "No-fish day", items: [{ slot: "Breakfast", name: "Greek yogurt bowl", portion: "1.5 cups yogurt, berries", kcal: 390, protein: 38 }, { slot: "Lunch", name: "Chicken and rice", portion: "6 oz chicken, 1 cup rice", kcal: 555, protein: 58 }, { slot: "Dinner", name: "Steak and potato", portion: "6 oz sirloin, 200 g potato", kcal: 560, protein: 53 }] }) + "\n```";
+      const easy = "Make it an easy week.\n\n```spotter-action\n" + JSON.stringify({ type: "plan_change", summary: "Easy week, fresh start Sunday", changes: [
+        { op: "easy_week", until: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), resume_week: 1 }, { op: "no_go", exercise: "Barbell_Curl", reason: "bicep pain" }, { op: "place", week: 1, session: "upper_1" }, { op: "easy_week", until: "2001-01-01" }] }) + "\n```";
+      if (/deload/i.test(last)) return route.fulfill({ json: { ok: true, left: 18, text: easy } });
       return route.fulfill({ json: { ok: true, left: 19, text: /eating/i.test(last) ? eat : /sore/i.test(last) ? plan : "Your bench is moving. **Keep going.**" } });
     });
     // Oura sleep that is down, plus two rough sessions: the app itself calls for an easy week, citing sleep.
@@ -576,6 +607,17 @@ try {
     await tap(k, '[data-act="askApply"]');
     await k.goto(APP + "#eat"); await see(k, "Your day from Coach");
     check((await state(k)).me.settings.eat.custom.items.length === 3 && (await k.getByText("No-fish day").count()) >= 1, "a day of eating from Coach is saved and shows on the eating page");
+    await k.goto(APP + "#ask"); await k.locator("#askbox").waitFor(); await k.fill("#askbox", "My bicep hurts, deload this week and restart Sunday."); await act(k, "askSend"); await see(k, "Easy week, fresh start");
+    const ecard = await k.locator(".askcard").last().innerText();
+    check(/Easy week until/.test(ecard) && /no-go/.test(ecard) && /within the next two weeks/.test(ecard) && /Apply 3 changes/.test(ecard), "Coach can propose an easy week, a no-go lift and a new place, and a bad date is caught", ecard.replace(/\n/g, " ").slice(0, 300));
+    await k.locator('[data-act="askApply"]').last().click(); await k.waitForTimeout(300);
+    const ks = await state(k), kb = ks.blocks.find((b) => b.status === "active");
+    check((kb.plan.deloads || []).some((w) => !w.ended && w.resume.week === 1) && ks.me.no_go.some((n) => n.exercise_id === "Barbell_Curl" && /bicep/.test(n.reason)) && kb.position === kb.plan.rotation.findIndex((e) => e.session === "upper_1"),
+      "Apply starts the easy week, adds the lift to the no-go list, and moves your place", JSON.stringify([kb.plan.deloads, kb.position]));
+    await k.goto(APP + "#ask"); await k.fill("#askbox", "deload again"); await act(k, "askSend"); await k.waitForTimeout(500);
+    check(/already running/.test(await k.locator(".askcard").last().innerText()) && JSON.stringify(asked.context).includes('"easyWeek"'), "Coach knows an easy week is running, and a second one is refused");
+    await k.goto(APP + "#today"); await act(k, "easyEnd");
+    await setState(k, (st) => { st.me.no_go = st.me.no_go.filter((n) => n.exercise_id !== "Barbell_Curl"); });
     // The chat belongs to the account: another account on this phone starts with an empty thread.
     await setState(k, (st) => { st.owner_real = st.owner; st.owner = "00000000-0000-0000-0000-000000000abc"; });
     await k.goto(APP + "#ask"); await see(k, "Try one");

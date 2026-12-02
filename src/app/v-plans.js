@@ -1,8 +1,8 @@
 // Plans: the block you are running, the library to pick from, and the editor
 // that lets you change anything about a plan once it is yours.
-import { S, touch, save, uid, ex, allExercises, templates, template, activeBlock, openSession, nice, gear } from "./store.js";
+import { S, touch, save, uid, ex, allExercises, templates, template, activeBlock, openSession, nice, gear , ymd, touchMe } from "./store.js";
 import { ACT, CHG, VIEWS, R, go, render, top, backTop, sect, row, note, icon, esc, pill, sheet, closeSheet, toast, chips, field, val } from "./ui.js";
-import { startBlock, endBlock, resumeBlock, pos, phaseForWeek, nextSession, SIZES, sizeName, hasSizes, sizePlan, sizeFacts, resizeBlock, isCustom, ensureSize, isNoGo, reorderDays, sessionOf, setPlace } from "./train.js";
+import { startBlock, endBlock, resumeBlock, pos, phaseForWeek, nextSession, SIZES, sizeName, hasSizes, sizePlan, sizeFacts, resizeBlock, isCustom, ensureSize, isNoGo, reorderDays, sessionOf, setPlace , easyWeek, startEasyWeek, endEasyWeek } from "./train.js";
 import { FOCUS, TECH, EQUIPMENT } from "./words.js";
 import { openPicker } from "./v-log.js";
 import { currentTarget } from "./v-coach.js";
@@ -31,7 +31,7 @@ VIEWS.plans = () => {
     h += `<div class="glass hero tp-rise"><div class="label">Running now</div><div class="heroT">${esc(b.title)}</div>
       <div class="small muted">Week ${wk} of ${b.plan.weeks} · ${esc(phaseForWeek(b.plan, wk).name)} · ${esc(FOCUS[b.focus].name)}${b.plan.size ? " · " + sizeName(b.plan.size) + (isCustom(b, template(b.program_slug)) ? ", customized" : "") : ""}</div>
       <div class="bar" style="margin-top:12px"><i style="width:${pct}%"></i></div>
-      <div class="flex mt"><button class="tp-btn tp-sm" data-act="editPlan">Edit plan</button>${template(b.program_slug) && hasSizes(template(b.program_slug)) ? `<button class="tp-btn tp-ghost tp-sm" data-act="sizeAsk">Size</button>` : ""}<button class="tp-btn tp-ghost tp-sm" data-act="orderAsk">Day order</button><button class="tp-btn tp-ghost tp-sm" data-act="placeAsk">Week and day</button><button class="tp-btn tp-ghost tp-sm" data-act="planDetail" data-id="${b.id}" data-block="1">See it all</button><button class="tp-btn tp-ghost tp-sm" data-act="endAsk" data-id="${b.id}">End</button></div>
+      <div class="flex mt"><button class="tp-btn tp-sm" data-act="editPlan">Edit plan</button>${template(b.program_slug) && hasSizes(template(b.program_slug)) ? `<button class="tp-btn tp-ghost tp-sm" data-act="sizeAsk">Size</button>` : ""}<button class="tp-btn tp-ghost tp-sm" data-act="orderAsk">Day order</button><button class="tp-btn tp-ghost tp-sm" data-act="placeAsk">Week and day</button>${easyWeek(b) ? "" : `<button class="tp-btn tp-ghost tp-sm" data-act="easyAsk">Easy week</button>`}<button class="tp-btn tp-ghost tp-sm" data-act="planDetail" data-id="${b.id}" data-block="1">See it all</button><button class="tp-btn tp-ghost tp-sm" data-act="endAsk" data-id="${b.id}">End</button></div>
       <button class="tp-btn tp-ghost tp-block mt" data-act="goAsk" data-q="Change my plan: ">${icon("spark")} Ask Coach to change it</button></div>`;
   }
   const old = S.blocks.filter((x) => x.status !== "active").sort((a, c) => (c.started_on || "").localeCompare(a.started_on || "")).slice(0, 5);
@@ -112,6 +112,36 @@ function placeDo(week, index) {
 }
 ACT.placeSave = () => placeDo(PL.week, PL.index);
 ACT.placeFresh = (d) => placeDo(+d.w, +d.i);
+// ---- Easy week: a planned deload. Pick how long, and where the plan picks up after.
+const EW = { to: "", week: 1 };
+const satAfter = () => { const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)); return ymd(d); };
+function easyBody() {
+  const b = activeBlock(), wk = Math.min(pos(b).week, b.plan.weeks), sat = satAfter(), seven = ymd(new Date(Date.now() + 6 * 864e5));
+  const weeks = [[wk, `Week ${wk}, where you are`]].concat(wk > 1 ? [[1, "Week 1, the whole block again"]] : []).concat(wk < b.plan.weeks ? [[wk + 1, `Week ${wk + 1}, the next one`]] : []);
+  return `<label class="tp-label">Until</label>${chips("easyTo", [[sat, "Saturday " + nice(sat)], [seven, "7 days, to " + nice(seven)]], EW.to)}
+    <label class="tp-label">Then start fresh at</label>${chips("easyWeekPick", weeks.map(([w, l]) => [String(w), l]), String(EW.week))}`;
+}
+ACT.easyAsk = () => {
+  const b = activeBlock(); if (!b) return toast("Start a plan first");
+  if (easyWeek(b)) return toast("You are already in an easy week");
+  EW.to = satAfter(); EW.week = Math.min(pos(b).week, b.plan.weeks);
+  sheet("Easy week", `<p class="small muted">A deload. Same lifts, a third fewer sets, last time's weights, and every set stops well short of failure. Sessions this week don't set your targets, so nothing goes backwards. Your history stays as it is.</p>
+    <div id="easybody">${easyBody()}</div>
+    <p class="small muted mt"><b>Training around pain?</b> Skip any lift that hurts, or add it to your no-go list in Settings so swaps avoid it. Sharp pain, pain that lasts more than a week or two, or swelling is worth getting checked.</p>
+    <div class="acts"><button class="tp-btn tp-ghost" data-close>Cancel</button><button class="tp-btn" data-act="easyDo">Start easy week</button></div>`);
+};
+ACT.easyTo = (d) => { EW.to = d.v; document.getElementById("easybody").innerHTML = easyBody(); };
+ACT.easyWeekPick = (d) => { EW.week = +d.v; document.getElementById("easybody").innerHTML = easyBody(); };
+ACT.easyDo = () => {
+  if (openSession()) return toast("Finish the session you have open first");
+  const b = activeBlock(); if (!startEasyWeek(b, EW.to, { week: EW.week })) return toast("That could not be saved");
+  closeSheet(); render(); toast(`Easy week until ${nice(EW.to)}. Week ${EW.week} after.`);
+};
+ACT.easyEnd = () => {
+  if (openSession()) return toast("Finish the session you have open first");
+  const b = activeBlock(), w = (b.plan.deloads || []).find((x) => !x.ended); if (!w) return;
+  endEasyWeek(b, true); render(); toast(`Easy week ended. Week ${w.resume.week} is up.`);
+};
 // Change the order of the days in your week.
 const OD = { order: [] };
 function orderList() {
@@ -266,6 +296,15 @@ export function describeChanges(b, changes) {
     else if (c.op === "sets") { text = `${at}: ${f ? name(f.slot.exercise) : c.slot}, ${c.sets} sets`; problem = !f ? "that lift is not in your plan" : !(Number.isInteger(+c.sets) && +c.sets >= 1 && +c.sets <= 8) ? "sets out of range" : ""; }
     else if (c.op === "reps") { text = `${at}: ${f ? name(f.slot.exercise) : c.slot}, ${range(c.reps) ? c.reps[0] + "–" + c.reps[1] : "?"} reps`; problem = !f ? "that lift is not in your plan" : !range(c.reps) ? "reps out of range" : ""; }
     else if (c.op === "size") { text = `Change the plan size to ${sizeName(+c.size) || "?"}`; problem = !SIZE_OK(b) ? "this plan has one size" : ![1, 2, 3].includes(+c.size) ? "not a size" : ""; }
+    else if (c.op === "easy_week") {
+      const to = String(c.until || ""), w = +c.resume_week || Math.min(pos(b).week, b.plan.weeks), ok = /^\d{4}-\d\d-\d\d$/.test(to) && to >= ymd() && to <= ymd(new Date(Date.now() + 13 * 864e5));
+      text = `Easy week until ${ok ? nice(to) : to}, then start fresh at week ${w}`; problem = !ok ? "the end date must be within the next two weeks" : !(w >= 1 && w <= b.plan.weeks) ? "not a week in this plan" : easyWeek(b) ? "an easy week is already running" : "";
+    }
+    else if (c.op === "place") {
+      const ri = b.plan.rotation.findIndex((e) => e.session === c.session), ses = ri >= 0 ? b.plan.sessions.find((x) => x.key === c.session) : null;
+      text = `Set your place to week ${c.week}, ${ses ? ses.title : c.session} up next`; problem = !ses ? "that day is not in your plan" : !(+c.week >= 1 && +c.week <= b.plan.weeks) ? "not a week in this plan" : "";
+    }
+    else if (c.op === "no_go") { text = `Add ${name(c.exercise)} to your no-go list`; problem = !known.has(c.exercise) ? "not a lift in the library" : isNoGo(c.exercise) ? "already on it" : ""; }
     else { text = "A change the app does not know how to make"; problem = "skipped"; }
     out.push({ ok: !problem, text, problem, why, c });
   }
@@ -288,6 +327,9 @@ export function applyPlanChanges(b, changes) {
     else if (c.op === "sets") f.slot.sets = +c.sets;
     else if (c.op === "reps") { for (const k of Object.keys(f.slot.reps)) if (Array.isArray(f.slot.reps[k])) f.slot.reps[k] = [+c.reps[0], +c.reps[1]]; }
     else if (c.op === "size") resizeBlock(b, SIZE_OK(b), +c.size);
+    else if (c.op === "easy_week") startEasyWeek(b, String(c.until), { week: +c.resume_week || Math.min(pos(b).week, b.plan.weeks) });
+    else if (c.op === "place") setPlace(b, +c.week, b.plan.rotation.findIndex((e) => e.session === c.session));
+    else if (c.op === "no_go") { S.me.no_go.push({ exercise_id: c.exercise, reason: String(c.reason || "pain").slice(0, 40), since: ymd() }); touchMe(); }
     n++;
   }
   if (n) touch(b);

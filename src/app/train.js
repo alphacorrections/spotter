@@ -1,6 +1,6 @@
 // Where the plan, the history and the coaching rules meet. Screens call these;
 // nothing here touches the page.
-import { S, touch, save, uid, ymd, daysBetween, ex, activeBlock, openSession, finished, historyFor, lastSets, lastStrengthDay, loadStep, incFor, unit, gear } from "./store.js";
+import { S, touch, save, uid, ymd, daysBetween, ex, activeBlock, openSession, finished, historyFor, lastSets, lastStrengthDay, loadStep, incFor, unit, gear, inEasyWeek } from "./store.js";
 import { slotSpec, planSets, blockPosition, verdict, e1rm, phaseForWeek } from "../engine/progression.mjs";
 import { stalled, deloadCheck, gapRule, stepTarget } from "../engine/coach.mjs";
 
@@ -95,7 +95,31 @@ export function reorderDays(b, order) {
 export function setPlace(b, week, index) {
   const len = b.plan.rotation.length;
   if (!(week >= 1 && week <= b.plan.weeks) || !(index >= 0 && index < len)) return false;
-  b.position = (week - 1) * len + index; touch(b);
+  b.position = (week - 1) * len + index; b.plan.placed_at = new Date().toISOString(); touch(b);
+  return true;
+}
+// ---- Easy week (a deload). Same lifts, a third fewer sets, last time's weights, nothing pushed.
+// Sessions in it don't set future targets. When it ends, the plan picks up where you chose.
+export function easyWeek(b, day = ymd()) { return ((b && b.plan.deloads) || []).find((w) => !w.ended && day >= w.from && day <= w.to) || null; }
+export function startEasyWeek(b, to, resume) {
+  const from = ymd(), len = b.plan.rotation.length;
+  if (!(to >= from) || daysBetween(from, to) > 13) return false;
+  const week = Math.min(Math.max(1, resume && resume.week ? +resume.week : Math.floor(b.position / len) + 1), b.plan.weeks);
+  const first = b.plan.rotation.findIndex((e) => e.session);
+  b.plan.deloads = (b.plan.deloads || []).filter((w) => w.ended || w.to < from).concat([{ from, to, resume: { week, index: first } }]);
+  touch(b);
+  return true;
+}
+/** End the easy week now (or when its last day has passed) and put the plan back where it was chosen to resume. */
+export function endEasyWeek(b, early) {
+  const w = ((b && b.plan.deloads) || []).find((x) => !x.ended);
+  if (!w) return false;
+  const yest = ymd(new Date(Date.now() - 864e5));
+  if (early && yest < w.from) b.plan.deloads = b.plan.deloads.filter((x) => x !== w);
+  else if (early) w.to = yest;
+  w.ended = ymd();
+  setPlace(b, w.resume.week, w.resume.index);
+  b.last_done = null; touch(b);
   return true;
 }
 export function sessionOf(b, key) { return b.plan.sessions.find((s) => s.key === key); }
@@ -117,8 +141,13 @@ export function todayState() {
   if (open) return { kind: "open", activity: open, block: activeBlock() };
   const b = activeBlock();
   if (!b) return { kind: "none" };
-  // A session done out of order this week is not asked for again when its turn comes.
-  for (let p0 = pos(b), n = 0; !p0.done && p0.entry.session && n < b.plan.rotation.length && S.activities.some((a) => a.block_id === b.id && a.week === p0.week && a.session_key === p0.entry.session && a.ended_at); p0 = pos(b), n++) { b.position += 1; touch(b); }
+  // An easy week whose last day has passed hands the plan back.
+  const ew = (b.plan.deloads || []).find((w) => !w.ended);
+  if (ew && ymd() > ew.to) endEasyWeek(b);
+  // A session done out of order this week is not asked for again when its turn comes. Easy-week sessions don't count once it is over.
+  // Nor do sessions logged before you last set your place by hand (going back to week 1 starts it clean).
+  const counts = (a) => (!inEasyWeek(a.started_at) || !!easyWeek(b)) && !(b.plan.placed_at && a.started_at < b.plan.placed_at);
+  for (let p0 = pos(b), n = 0; !p0.done && p0.entry.session && n < b.plan.rotation.length && S.activities.some((a) => a.block_id === b.id && a.week === p0.week && a.session_key === p0.entry.session && a.ended_at && counts(a)); p0 = pos(b), n++) { b.position += 1; touch(b); }
   let p = pos(b);
   if (p.done) return { kind: "complete", block: b };
   const since = b.last_done ? daysBetween(b.last_done, ymd()) : null;
@@ -199,6 +228,10 @@ export function itemPlan(a, item) {
   const b = a.block_id ? S.blocks.find((x) => x.id === a.block_id) : null;
   const spec = item.slot_key && b ? specFor(b.plan, item.slot_key, a.week, item.exercise_id) : adhocSpec(item.exercise_id);
   if (item.sets) spec.sets = item.sets;
+  if (b && easyWeek(b, ymd(new Date(a.started_at)))) {
+    spec.sets = Math.max(1, Math.round(spec.sets * 2 / 3)); spec.intensifier = null; spec.progression = { type: "hold" };
+    spec.effort = { text: "Easy week: last time's weights, stop 3 or more reps short of failure" }; spec.easy = true;
+  }
   return { spec, targets: targetsFor(spec), block: b };
 }
 export const itemKey = (item) => item.slot_key || "x:" + item.exercise_id;
@@ -218,12 +251,12 @@ export function logSet(a, item, n, weight, reps) {
     id: uid(), seq: 0, exercise_id: spec.exercise, slot_key: item.slot_key || null, set_number: n, kind: "work",
     weight: spec.load === "bodyweight" ? null : weight, weight_unit: spec.load === "bodyweight" ? null : unit(), reps,
     target_weight: t.weight ?? null, target_reps_low: t.low ?? null, target_reps_high: t.high ?? null,
-    verdict: v.code, logged_at: new Date().toISOString(),
+    verdict: spec.easy && before ? "held" : v.code, logged_at: new Date().toISOString(),
   };
   a.efforts.push(e);
   a.efforts.forEach((x, i) => { x.seq = i; });
   save();
-  return { effort: e, verdict: v };
+  return { effort: e, verdict: spec.easy && before ? { code: "held", text: "Held", tone: "ok" } : v };
 }
 export function addExtra(a, parent, kind, weight, reps) {
   const e = { id: uid(), seq: a.efforts.length, exercise_id: parent.exercise_id, slot_key: parent.slot_key, set_number: parent.set_number, kind,

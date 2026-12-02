@@ -4,7 +4,7 @@
 import { S, ex, ymd, nice, finished, activeBlock, openSession, allExercises, gear, unit, fmtW, touchMe, template } from "./store.js";
 import { ACT, CHG, VIEWS, go, render, backTop, sect, note, icon, esc, toast } from "./ui.js";
 import { CLOUD } from "./cloud.js";
-import { pos, phaseForWeek, nextSession, stalls, deload, isNoGo, sizeName, hasSizes } from "./train.js";
+import { pos, phaseForWeek, nextSession, stalls, deload, isNoGo, sizeName, hasSizes , easyWeek } from "./train.js";
 import { currentTarget, latestWeight } from "./v-coach.js";
 import { describeChanges, applyPlanChanges } from "./v-plans.js";
 
@@ -21,8 +21,8 @@ try { localStorage.removeItem("spotter.ask"); } catch (e) { /* the old, shared k
 const keep = () => { try { localStorage.setItem(A.key || curKey(), JSON.stringify(A.msgs.slice(-30))); } catch (e) { /* storage is a convenience here */ } };
 const fn = (body) => CLOUD.api("POST", "/functions/v1/coach", body);
 
-const STARTERS = ["How is my training going?", "Which lift should I focus on this week?", "My shoulder is sore. Rework my next upper day.", "Make my next session fit in 45 minutes.", "Write me a day of eating with no fish.", "Should I take an easy week?"];
-const wantsPlan = (t) => /swap|chang|replac|\badd\b|remov|rework|custom|short|long|plan|workout|session|sore|hurt|pain|injur|minutes|equipment|substitut|instead|lift/i.test(t);
+const STARTERS = ["How is my training going?", "Which lift should I focus on this week?", "My shoulder is sore. Rework my next upper day.", "Make this week an easy week and start fresh on Sunday.", "Make my next session fit in 45 minutes.", "Write me a day of eating with no fish.", "Should I take an easy week?"];
+const wantsPlan = (t) => /swap|chang|replac|\badd\b|remov|rework|custom|short|long|plan|workout|session|sore|hurt|pain|injur|minutes|equipment|substitut|instead|lift|deload|easy week|restart|reset|week/i.test(t);
 
 /** What Coach gets to see. Small on purpose: the plan, the last sessions, the targets. */
 function context(question) {
@@ -31,6 +31,9 @@ function context(question) {
   c.eat = Object.assign({ meals: 4, diet: "any" }, S.me.settings.eat || {}); delete c.eat.custom;
   if (b) {
     const p = pos(b), wk = Math.min(p.week, b.plan.weeks), ph = phaseForWeek(b.plan, wk), nx = nextSession(b);
+    const ew = easyWeek(b);
+    c.today = new Date().toDateString();
+    if (ew) c.easyWeek = { until: ew.to, thenWeek: ew.resume.week };
     c.plan = { title: b.title, week: wk, weeks: b.plan.weeks, phase: ph.name, size: b.plan.size ? sizeName(b.plan.size) : null, sizes: !!(template(b.program_slug) && hasSizes(template(b.program_slug))), upNext: nx?.session?.key || nx?.key || null,
       sessions: b.plan.sessions.map((s) => ({ key: s.key, title: s.title, slots: s.slots.map((x) => { const r = x.reps[ph.key] ?? Object.values(x.reps)[0]; return { slot: x.key, exercise: x.exercise, sets: x.sets ?? b.plan.roles?.[x.role]?.sets ?? 3, reps: Array.isArray(r) ? r : String(r) }; }) })) };
   }
