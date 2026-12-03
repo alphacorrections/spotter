@@ -17,6 +17,7 @@ import "./v-wear.js";
 import "./v-calendar.js";
 import "./v-eat.js";
 import "./v-ask.js";
+import "./v-import.js";
 import "./v-inbox.js";
 import { openSave, firstUrl } from "./v-saved.js";
 

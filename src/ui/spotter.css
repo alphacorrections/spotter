@@ -228,3 +228,7 @@ html,body,#app,button,a,label,input,select,textarea,.tp-row,.chip{touch-action:m
 .tp-row.picked{background:color-mix(in srgb,var(--hi) 14%,transparent)}
 
 .resttab{width:100%;border-collapse:collapse;font-size:14px}.resttab th,.resttab td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--tp-line,rgba(127,127,127,.2))}.resttab th{font-weight:600;font-size:12px;opacity:.7}.resttab tr.on td{font-weight:700}
+
+.impfiles{margin-top:10px}.impfile{display:flex;align-items:center;gap:10px;padding:6px 0}.impfile img{width:44px;height:44px;object-fit:cover;border-radius:10px}.impfile .grow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.impday{margin-top:14px}.impday>b{display:block;margin-bottom:4px}.impx{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--tp-line,rgba(127,127,127,.2));font-size:14px}.impx .grow{min-width:0}.impx .small{white-space:nowrap}
+label.tp-btn{cursor:pointer}

@@ -92,6 +92,7 @@ Object.assign(TP.icons, {
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4.5M12 8h.01"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
   lotus: '<path d="M12 5c2 2.5 2 6.5 0 10-2-3.5-2-7.5 0-10zM4 10c3 .5 6 2.5 8 5-3.5.5-7-1-8-5zM20 10c-3 .5-6 2.5-8 5 3.5.5 7-1 8-5zM5 19h14"/>',
   heat: '<path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0zM12 9v8"/><path d="M18 5h2M18 9h2"/>',

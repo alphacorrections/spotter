@@ -43,6 +43,7 @@ export function slotSpec(template, slotKey, week) {
       effort: slot.effort ?? role.effort ?? null,
       restS: slot.rest_s ?? role.rest_s ?? null,
       superset: slot.superset ?? null,
+      note: slot.note ?? null,
       intensifier,
       progression: slot.progression ?? template.progression,
     };

@@ -75,7 +75,7 @@ function card(a, item, idx) {
     `<button class="ibtn sm" data-act="how" data-i="${idx}" aria-label="How to do it">${icon("info")}</button><button class="ibtn sm" data-act="swapOpen" data-i="${idx}" aria-label="Swap exercise">${icon("swap")}</button></div>`;
   if (isNoGo(spec.exercise)) h += `<div class="liftnote warn">This lift is on your no-go list. Swap it, or carry on if it feels fine now.</div>`;
   h += `<div class="liftnote">${last.length ? "Last time: " + esc(last.map((s) => setText(s, spec)).join(" · ")) : "First time on this lift. Today sets your starting point."}` +
-    (spec.effort?.text ? `<br>${esc(spec.effort.text)}.` : "") + (e.equipment === "dumbbell" && !bw ? `<br>Weight is both dumbbells added together.` : "") + `</div>`;
+    (spec.effort?.text ? `<br>${esc(spec.effort.text)}.` : "") + (e.equipment === "dumbbell" && !bw ? `<br>Weight is both dumbbells added together.` : "") + (spec.note ? `<br>Your note: ${esc(spec.note)}` : "") + `</div>`;
   // The last-set technique is shown from the first set, so you know it is coming before you rack the weight.
   if (spec.intensifier && !(lastDone && !extraDue)) h += `<div class="liftnote hi"><b>Coming on your last set: ${esc(TECH[spec.intensifier.type].name.toLowerCase())}.</b> ${esc(TECH[spec.intensifier.type].how)}</div>`;
   let nextShown = false;

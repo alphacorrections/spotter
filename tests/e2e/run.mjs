@@ -582,10 +582,14 @@ try {
     const pb = (await state(k)).activities.filter((x) => x.domain === "cardio").slice(-1)[0];
     check(pb.title === "Pickleball" && pb.note === "Doubles with Jake" && pb.efforts[0].extra.type === "Other" && pb.duration_s === 2400, "Other takes a name you type, and cardio can carry a note", JSON.stringify([pb.title, pb.note]));
     // ---- Ask Coach. The server function is stood in for here: the test checks what the app does with an answer.
-    let asked = null;
+    let asked = null, imported = null;
     await k.route("**/functions/v1/coach", async (route) => {
       const body = JSON.parse(route.request().postData() || "{}");
       if (body.action === "status") return route.fulfill({ json: { ok: true, allowed: true, ready: true, left: 20, cap: 20 } });
+      if (body.action === "import") { imported = body; return route.fulfill({ json: { ok: true, left: 17, routine: { title: "Garage PPL", focus: "hypertrophy", weeks: 99, days: [
+        { title: "Push", weekday: null, exercises: [{ name: "Flat bench", exercise: "Barbell_Bench_Press_-_Medium_Grip", sets: 4, reps: [6, 8], region: "upper", note: "pause on the chest" }, { name: "Incline DB", exercise: "Incline_Dumbbell_Press", sets: 3, reps: [10, 10], superset: "A" }, { name: "Cable pushdown", exercise: "Triceps_Pushdown", sets: 3, reps: [12, 15], superset: "A" }, { name: "Not real", exercise: "Made_Up_Lift_Id", sets: 99, reps: ["x"] }] },
+        { title: "Legs", exercises: [{ name: "Belt squat", exercise: null, sets: 4, reps: [8, 12], region: "lower" }, { name: "Plank", exercise: "Plank", sets: 3, reps: [45, 60], seconds: true, bodyweight: true, region: "core" }] },
+        { title: "Empty day", exercises: [] }], notes: "Day 3 had no lifts written." } } }); }
       asked = body;
       const last = body.messages[body.messages.length - 1].content;
       const plan = "Here is a shoulder-friendly version.\n\n- Dumbbells are easier on the joint.\n\n```spotter-action\n" + JSON.stringify({ type: "plan_change", summary: "Shoulder-friendly Upper 2", changes: [
@@ -645,6 +649,31 @@ try {
     await setState(k, (st) => { st.owner = st.owner_real; delete st.owner_real; });
     await k.goto(APP + "#ask"); await k.locator(".askq").first().waitFor();
     check((await k.locator(".askq").count()) >= 3, "and switching back brings your own thread back");
+    // ---- Import a routine from a photo and pasted text
+    {
+      const before = (await state(k)).blocks.find((x) => x.status === "active").id;
+      await k.goto(APP + "#plans"); await act(k, "importAsk");
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC", "base64");
+      await k.setInputFiles("#impfile", [{ name: "routine.png", mimeType: "image/png", buffer: png }, { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Legs: belt squat 4x8-12") }, { name: "bad.zip", mimeType: "application/zip", buffer: Buffer.from("zz") }]);
+      await k.locator(".impfile").first().waitFor();
+      check((await k.locator(".impfile").count()) === 1 && /belt squat/.test(await k.locator("#imptext").inputValue()), "a photo is attached, a text file lands in the box, and other files are turned away");
+      await tap(k, '#sheet [data-act="impRead"]'); await k.locator("#impname").waitFor();
+      check(imported.files.length === 1 && imported.files[0].media === "image/jpeg" && imported.files[0].data.length > 100 && /belt squat/.test(imported.text) && Object.keys(imported.library).length > 5 && !JSON.stringify(imported).includes("readiness"), "the photo, the text and the lift library go to Coach, and nothing else about you");
+      const pv = await k.locator("#sheet").innerText();
+      check(/2 days a week/.test(pv) && /2 lifts new to Spotter/.test(pv) && /Belt squat/.test(pv) && /4 × 6–8/.test(pv) && /45–60 sec/.test(pv) && !/Empty day/.test(pv) && /10 × 8–12/.test(pv) && /Day 3 had no lifts/.test(pv), "the routine is shown before anything is saved, with empty days dropped and wild numbers reined in", pv.replace(/\n/g, " ").slice(0, 300));
+      await snap(k, "import-preview", 390);
+      check((await state(k)).programs.every((p) => p.title !== "Garage PPL"), "nothing is saved until you choose");
+      await tap(k, '#sheet [data-act="impStart"]'); await see(k, "Up next");
+      const st = await state(k), nb = st.blocks.find((x) => x.status === "active"), pl = nb.plan, own = st.exercises.find((e) => e.name === "Belt squat");
+      const push = pl.sessions[0], legs = pl.sessions[1];
+      check(nb.title === "Garage PPL" && pl.weeks === 16 && pl.days_per_week === 2 && pl.rotation.length === 7 && pl.rotation.filter((r) => r.session).length === 2 && st.programs.some((p) => p.title === "Garage PPL"), "Start builds a plan from it and saves it as yours", JSON.stringify(pl.rotation.map((r) => r.session || "-")));
+      check(push.slots.length === 4 && !/Made_Up/.test(push.slots[3].exercise) && push.slots[0].sets === 4 && push.slots[0].reps.base[0] === 6 && push.slots[0].note === "pause on the chest" && push.slots[1].superset === "A" && push.slots[2].superset === "A" && push.slots[0].increment === 5, "sets, reps, notes and supersets carry over");
+      check(own && own.region === "lower" && legs.slots[0].exercise === own.id && legs.slots[0].increment && legs.slots[1].measure === "seconds" && legs.slots[1].load === "bodyweight", "a lift Spotter doesn't know becomes your own lift, and a timed hold stays timed");
+      await act(k, "start"); await k.locator("#lift0").waitFor();
+      check(/pause on the chest/.test(await k.locator("#lift0").innerText()) && (await k.locator('#lift0 input[data-f="weight"]').count()) >= 1, "the imported plan runs like any other, with your note on the lift");
+      await k.goto(APP + "#today"); await act(k, "cancelAsk"); await act(k, "discard");
+      await setState(k, (s2, id) => { s2.blocks.forEach((x) => { x.status = x.id === id ? "active" : x.status === "active" ? "done" : x.status; x._d = 1; }); }, before);
+    }
     await k.unroute("**/functions/v1/coach"); await k.goto(APP + "#today");
     // One session the server refuses does not hold up the rest of the backup.
     await setState(k, (st) => {
