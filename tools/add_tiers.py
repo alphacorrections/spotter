@@ -55,6 +55,9 @@ P = {
   "move_c": (["squat", "dips", "superman"], ["climbers"], [BW("dead_bug", "Dead_Bug", 6, 12), BW("bridge", "Single_Leg_Glute_Bridge", 8, 15)])},
 }
 P["push-pull-legs-3"] = P["push-pull-legs-6"]
+P["ppl-upper-lower-5"] = {**P["push-pull-legs-6"],
+  "upper": (["pullup", "db_bench", "db_row", "fly"], [N("lateral", "Side_Lateral_Raise", "face_pull"), "curl", "tricep"], ["face_pull", FIN("finisher", "Dips_-_Chest_Version")]),
+  "lower": (["hip_thrust", "hack", "split_squat", "leg_curl"], ["calf", "leg_raise"], [N("leg_ext", "Leg_Extensions", "calf"), N("adductor", "Thigh_Adductor", "calf")])}
 
 schema = json.loads((root / "templates/program-template.schema.json").read_text())
 order = [t["slug"] for t in json.loads((root / "src/data/templates.json").read_text())]

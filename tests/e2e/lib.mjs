@@ -55,7 +55,7 @@ export async function shot(page, name, dir) {
   await page.screenshot({ path: path.join(dir, name + ".png"), fullPage: false });
 }
 
-export async function onboard(page, name, { focus = "hypertrophy", days = 5, gear = "obGym", start = true, size = 2 } = {}) {
+export async function onboard(page, name, { focus = "hypertrophy", days = 5, gear = "obGym", start = true, size = 2, plan = null } = {}) {
   if (await page.locator('[data-act="obNoAccount"]').count()) await act(page, "obNoAccount");
   await page.fill("#obname", name);
   await act(page, "obNext");
@@ -63,6 +63,9 @@ export async function onboard(page, name, { focus = "hypertrophy", days = 5, gea
   await act(page, "obDays", `[data-v="${days}"]`);
   await act(page, gear);
   await act(page, "obNext");
+  const recommended = start ? await page.locator('[data-act="obStart"]').getAttribute("data-slug") : null;
+  // Most tests run on Kevin's own 5-day plan; start it in place of the recommendation when asked.
+  if (start && plan) await page.evaluate((s) => { document.querySelector('[data-act="obStart"]').dataset.slug = s; }, plan);
   if (start) await act(page, "obStart"); else await act(page, "obSkip");
   // New plans start at Standard. Most tests were written against the Full plan, so switch up through the real screen.
   if (start && size && size !== 2) {
@@ -70,6 +73,7 @@ export async function onboard(page, name, { focus = "hypertrophy", days = 5, gea
     await act(page, "sizeAsk"); await page.locator(`#sheet [data-act="sizeDo"][data-v="${size}"]`).click();
     await page.evaluate(() => { location.hash = "#today"; }); await page.waitForSelector('[data-nav="add"]');
   }
+  return recommended;
 }
 export async function signIn(page, email) {
   await page.fill("#sgemail", email);

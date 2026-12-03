@@ -456,6 +456,31 @@ templates.append(tpl(
      ]),
     ]))
 
+# --- Push / Pull / Legs + Upper / Lower, 5 days: the PPL days, a rest day, then upper and lower.
+# Upper and lower come from Upper/Lower's B days, with a few lifts changed so the week isn't the same lifts twice.
+def _from(slug, key, new, title, subtitle, change):
+    import copy
+    s = copy.deepcopy(next(x for t in templates if t["slug"] == slug for x in t["sessions"] if x["key"] == key))
+    for sl in s["slots"]:
+        old = sl["key"].split(".", 1)[1]
+        if old in change:
+            k2, ex, name = change[old]; old = k2; sl["exercise"] = ex; sl["display_name"] = name
+            sl["swap_tags"] = by_id[ex]["primary_muscles"][:1]
+        sl["key"] = f"{new}.{old}"
+    return {"key": new, "title": title, "subtitle": subtitle, "slots": s["slots"]}
+_i = next(i for i, t in enumerate(templates) if t["slug"] == "upper-lower-4")
+templates.insert(_i, tpl("ppl-upper-lower-5", "Push / Pull / Legs + Upper / Lower",
+    "Five days. Push, pull and legs, a rest day, then upper and lower. Every muscle twice a week with two rest days.",
+    "hypertrophy", "intermediate", 8, ["push", "pull", "legs", None, "upper", "lower", None], GYM, HYP_PHASES, HYP_ROLES, HYP_PROG, [
+    _from("push-pull-legs-6", "push", "push", "Push", "Chest, shoulders, triceps", {}),
+    _from("push-pull-legs-6", "pull", "pull", "Pull", "Back and biceps", {}),
+    _from("push-pull-legs-6", "legs", "legs", "Legs", "Squat first: quads, hamstrings, calves", {}),
+    _from("upper-lower-4", "upper_b", "upper", "Upper", "Pull-ups first, the second upper day", {
+        "incline": ("db_bench", "Dumbbell_Bench_Press", "Dumbbell Bench Press"), "row": ("db_row", "One-Arm_Dumbbell_Row", "One-Arm Dumbbell Row")}),
+    _from("upper-lower-4", "lower_b", "lower", "Lower", "Hinge first, the second leg day", {
+        "leg_press": ("hack", "Hack_Squat", "Hack Squat"), "leg_curl": ("leg_curl", "Seated_Leg_Curl", "Seated Leg Curl")}),
+    ]))
+
 # ---------------------------------------------------------------- validate
 schema = json.loads((root / "templates/program-template.schema.json").read_text())
 Draft202012Validator.check_schema(schema)

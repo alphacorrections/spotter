@@ -15,10 +15,10 @@ let failed = null;
 try {
   // ============================================================ one phone, no account
   const k = await phone(browser, "kevin"); pages.push(k);
-  await onboard(k, "Kevin", { focus: "hypertrophy", days: 5 });
+  const rec = await onboard(k, "Kevin", { focus: "hypertrophy", days: 5, plan: "block-2-hypertrophy-strength-lean" });
   await see(k, "Up next");
   let s = await state(k);
-  check(s.blocks.length === 1 && s.blocks[0].program_slug === "block-2-hypertrophy-strength-lean", "setup recommends the 5-day hypertrophy plan and starts it");
+  check(rec === "ppl-upper-lower-5" && s.blocks.length === 1 && s.blocks[0].program_slug === "block-2-hypertrophy-strength-lean", "setup recommends the 5-day Push/Pull/Legs + Upper/Lower plan, and starts the plan picked", rec);
   check((await k.locator(".hero .heroT").innerText()) === "Legs A", "Today shows the first session of the plan");
   await snap(k, "today");
 
