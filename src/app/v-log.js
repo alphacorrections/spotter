@@ -124,6 +124,7 @@ VIEWS.log = () => {
     warmRow(a) +
     (a.items.length ? a.items.map((it, i) => card(a, it, i)).join("") : `<div class="glass"><div class="empty">Add your first exercise to start logging.</div></div>`) +
     `<button class="tp-btn tp-ghost tp-block" data-act="addExercise">${icon("plus")} Add an exercise</button>` +
+    `<button class="tp-btn tp-ghost tp-block mt" data-act="afterMenu">${icon("heat")} Add sauna, cardio or stretching</button>` +
     `<div class="restspace"></div><div class="restchip" id="restchip" hidden></div>`;
 };
 // The session screen is redrawn on every tap; put the countdown straight back.
@@ -386,7 +387,7 @@ ACT.finishDo = () => {
   finishSession(a, rating, noteTxt);
   REST.until = 0; clearInterval(REST.timer);
   go("today");
-  sheet("", TP.done(`${title} logged`, `${work.length} sets${beat ? ` · ${beat} beat last time` : ""}. Saved on this phone${S.sync.at ? " and syncing to your account" : ""}.`) + `<div class="acts">${COOL.moves.length ? `<button class="tp-btn tp-ghost" data-act="coolOpen">${icon("stretch")} Cool-down stretches</button>` : ""}<button class="tp-btn" data-close>Done</button></div><button class="tp-btn tp-ghost tp-block mt" data-act="shareOpen" data-id="${doneId}">${icon("trophy")} Make a picture to share</button>`);
+  sheet("", TP.done(`${title} logged`, `${work.length} sets${beat ? ` · ${beat} beat last time` : ""}. Saved on this phone${S.sync.at ? " and syncing to your account" : ""}.`) + `<div class="acts">${COOL.moves.length ? `<button class="tp-btn tp-ghost" data-act="coolOpen">${icon("stretch")} Cool-down stretches</button>` : ""}<button class="tp-btn" data-close>Done</button></div><button class="tp-btn tp-ghost tp-block mt" data-act="shareOpen" data-id="${doneId}">${icon("trophy")} Make a picture to share</button><button class="tp-btn tp-ghost tp-block mt" data-act="afterMenu">${icon("heat")} Add sauna, cardio or stretching</button>`);
 };
 ACT.discard = () => { discardSession(openSession()); closeSheet(); go("today"); toast("Session discarded"); };
 

@@ -64,6 +64,16 @@ ACT.addMenu = () => {
     row({ tile: icon("scale"), title: "Body", sub: "Weight, sleep, a measurement", act: "logBody" }) +
     row({ tile: icon("link"), title: "Save a workout to try", sub: "A reel or video you want to remember", act: "savedAdd" }) + `</div>`);
 };
+// From inside a lifting session, or right after one: the things people tack on. Each is saved as its own entry for today.
+ACT.afterMenu = () => {
+  const open = openSession();
+  sheet("Add to today", `<p class="small muted">${open ? "Your session stays open. " : ""}Each of these is saved as its own entry for today, so it shows in your history and for your group.</p><div class="glass">` +
+    row({ tile: icon("heat"), title: "Heat and cold", sub: "Sauna, steam, hot tub, cold plunge", act: "logHeat" }) +
+    row({ tile: icon("run"), title: "Cardio", sub: "Run, bike, row, swim, anything", act: "logCardio" }) +
+    row({ tile: icon("stretch"), title: "Mobility", sub: "Short stretch routines to follow", act: "pickRoutine", data: { kind: "mobility" } }) +
+    row({ tile: icon("lotus"), title: "Yoga", sub: "A class or your own flow", act: "logYoga" }) +
+    row({ tile: icon("flame"), title: "Calisthenics and HIIT", sub: "Bodyweight circuits to follow along", act: "pickRoutine", data: { kind: "move" } }) + `</div>`);
+};
 ACT.menuResume = () => { closeSheet(); go("log"); };
 ACT.menuStart = () => { const st = todayState(); closeSheet(); if (st.kind === "session") { startSession(st.block, st.session.key); go("log"); } };
 ACT.menuFree = () => { closeSheet(); if (!openSession()) startFreeSession(); go("log"); };

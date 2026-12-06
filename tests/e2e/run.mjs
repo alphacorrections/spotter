@@ -87,6 +87,14 @@ try {
   check((await k.locator("#lift0 .setrow.done").count()) >= 3 && (await k.locator('#lift0 [data-act="unlog"]').count()) >= 3, "a folded lift opens again so its sets can be changed");
   await tap(k, '#lift0 .liftfoot [data-act="liftFold"][data-shut]');
   check((await k.locator("#lift0.folded").count()) === 1, "and folds back");
+  { // Sauna, cardio and stretching can be added without leaving the session
+    await act(k, "afterMenu"); await tap(k, '#sheet [data-act="logHeat"]'); await k.locator('#sheet [data-act="heatSave"]').waitFor();
+    await k.locator("#sheet input").first().fill("15"); await tap(k, '#sheet [data-act="heatSave"]'); await k.waitForTimeout(200);
+    const st0 = await state(k);
+    check(st0.activities.some((x) => x.domain === "recovery" && x.ended_at) && st0.activities.some((x) => x.open) && /#log/.test(k.url()), "a sauna can be logged from inside a lifting session, and the session stays open");
+    await setState(k, (s2) => { s2.activities = s2.activities.filter((x) => x.domain !== "recovery"); });
+    await k.goto(APP + "#log"); await k.locator(".lift").first().waitFor();
+  }
   await snap(k, "log-folded");
   { // A finished lift can be opened and folded back from its header
     const f0 = await k.locator(".lift.folded").count();
