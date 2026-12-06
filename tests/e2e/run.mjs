@@ -107,6 +107,12 @@ try {
     check(im.w === 1080 && im.h === 1350 && /Legs A: \d+ sets/.test(im.alt) && !/sleep score|readiness/i.test(await k.locator("#sheet").innerText().then((x) => x.replace(/no sleep, body or wearable numbers/, ""))), "the picture is a 1080 by 1350 card of this workout, with no health data", im.w + "x" + im.h + " " + im.alt);
     if (SHOTS) fs.writeFileSync(path.join(SHOTS, "share-card.jpg"), Buffer.from(im.src.split(",")[1], "base64"));
     check((await k.locator('#sheet [data-act="shareSave"]').count()) === 1, "and it can be saved");
+    await k.fill("#sharenote", "First day back after the easy week. Legs felt strong and the bicep held up fine the whole way through.");
+    await k.waitForFunction((old) => document.getElementById("shareimg").src !== old, im.src);
+    const im1 = await k.evaluate(async () => { const i = document.getElementById("shareimg"); await i.decode(); return i.src; });
+    check((await k.evaluate(() => document.activeElement.id)) === "sharenote", "typing a note redraws the picture and keeps the keyboard up");
+    if (SHOTS) fs.writeFileSync(path.join(SHOTS, "share-card-note.jpg"), Buffer.from(im1.split(",")[1], "base64"));
+    im.src = im1;
     // Add a photo: it becomes the background, with the stats laid over it
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC", "base64");
     await k.setInputFiles("#sharefile", [{ name: "gym.png", mimeType: "image/png", buffer: png }]);
