@@ -382,10 +382,11 @@ ACT.finishDo = () => {
   const a = openSession(), rating = +(document.querySelector("#rate .on")?.getAttribute("data-v") || 3), noteTxt = val("fnote");
   const work = a.efforts.filter((e) => e.kind === "work"), beat = work.filter((e) => e.verdict === "beat").length, title = a.title;
   COOL = prepFor(sessionLifts(a), PREP, "cool");
+  const doneId = a.id;
   finishSession(a, rating, noteTxt);
   REST.until = 0; clearInterval(REST.timer);
   go("today");
-  sheet("", TP.done(`${title} logged`, `${work.length} sets${beat ? ` · ${beat} beat last time` : ""}. Saved on this phone${S.sync.at ? " and syncing to your account" : ""}.`) + `<div class="acts">${COOL.moves.length ? `<button class="tp-btn tp-ghost" data-act="coolOpen">${icon("stretch")} Cool-down stretches</button>` : ""}<button class="tp-btn" data-close>Done</button></div>`);
+  sheet("", TP.done(`${title} logged`, `${work.length} sets${beat ? ` · ${beat} beat last time` : ""}. Saved on this phone${S.sync.at ? " and syncing to your account" : ""}.`) + `<div class="acts">${COOL.moves.length ? `<button class="tp-btn tp-ghost" data-act="coolOpen">${icon("stretch")} Cool-down stretches</button>` : ""}<button class="tp-btn" data-close>Done</button></div><button class="tp-btn tp-ghost tp-block mt" data-act="shareOpen" data-id="${doneId}">${icon("trophy")} Make a picture to share</button>`);
 };
 ACT.discard = () => { discardSession(openSession()); closeSheet(); go("today"); toast("Session discarded"); };
 

@@ -100,7 +100,25 @@ try {
   await act(k, "finishAsk"); await act(k, "rate", '[data-v="4"]'); await k.fill("#fnote", "Good start");
   await snap(k, "finish");
   await act(k, "finishDo"); await see(k, "Legs A logged");
-  await tap(k, '#sheet [data-act="coolOpen"]'); await see(k, "Slow holds");
+  { // A picture of the workout to share
+    check((await k.locator('#sheet [data-act="shareOpen"]').count()) === 1, "the finish sheet offers a picture to share");
+    await tap(k, '#sheet [data-act="shareOpen"]'); await k.locator("#shareimg").waitFor();
+    const im = await k.evaluate(async () => { const i = document.getElementById("shareimg"); await i.decode(); return { w: i.naturalWidth, h: i.naturalHeight, alt: i.alt, src: i.src }; });
+    check(im.w === 1080 && im.h === 1350 && /Legs A: \d+ sets/.test(im.alt) && !/sleep score|readiness/i.test(await k.locator("#sheet").innerText().then((x) => x.replace(/no sleep, body or wearable numbers/, ""))), "the picture is a 1080 by 1350 card of this workout, with no health data", im.w + "x" + im.h + " " + im.alt);
+    if (SHOTS) fs.writeFileSync(path.join(SHOTS, "share-card.jpg"), Buffer.from(im.src.split(",")[1], "base64"));
+    check((await k.locator('#sheet [data-act="shareSave"]').count()) === 1, "and it can be saved");
+    // Add a photo: it becomes the background, with the stats laid over it
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC", "base64");
+    await k.setInputFiles("#sharefile", [{ name: "gym.png", mimeType: "image/png", buffer: png }]);
+    await k.locator('#sheet [data-act="sharePhotoDrop"]').waitFor();
+    const im2 = await k.evaluate(async () => { const i = document.getElementById("shareimg"); await i.decode(); return { w: i.naturalWidth, src: i.src }; });
+    check(im2.w === 1080 && im2.src !== im.src, "a photo you take or pick is worked into the picture");
+    if (SHOTS) fs.writeFileSync(path.join(SHOTS, "share-card-photo.jpg"), Buffer.from(im2.src.split(",")[1], "base64"));
+    await tap(k, '#sheet [data-act="sharePhotoDrop"]');
+    check((await k.locator('#sheet [data-act="sharePhotoDrop"]').count()) === 0, "and can be taken off again");
+    await k.evaluate(() => { const b = document.createElement("button"); b.setAttribute("data-act", "coolOpen"); document.body.appendChild(b); b.click(); b.remove(); });
+  }
+  await see(k, "Slow holds");
   const coolTxt = await k.locator("#sheet").innerText();
   check(/Couch stretch|hamstring stretch|Figure four/i.test(coolTxt) && !/Doorway chest/.test(coolTxt), "finishing a leg day offers leg stretches to cool down", coolTxt.slice(0, 160));
   if (process.env.SHOTS) await k.screenshot({ path: process.env.SHOTS + "/cooldown.png" });
