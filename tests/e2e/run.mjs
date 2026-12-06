@@ -456,6 +456,10 @@ try {
     let eb = (await state(small)).blocks.find((b) => b.status === "active"), dl = eb.plan.deloads || [];
     check(dl.length === 1 && dl[0].resume.week === 1 && new Date(dl[0].to + "T12:00").getDay() === 6 && eb.position === len + first, "an easy week runs to Saturday, remembers where to pick up, and leaves your place alone", JSON.stringify(dl));
     await small.goto(APP + "#today"); await see(small, "Easy week until");
+    await snap(small, "today-week-buttons", 390);
+    await act(small, "editPlan"); await see(small, "Edit plan");
+    check(/#editor/.test(small.url()), "Today has an Edit workouts button that opens the plan editor");
+    await small.goto(APP + "#today");
     // A session logged in the easy week, lighter than before
     await setState(small, (st, a) => { const b = st.blocks.find((x) => x.status === "active");
       st.activities.push({ id: crypto.randomUUID(), domain: "strength", title: "easy", block_id: null, week: null, session_key: null, started_at: a.t, ended_at: a.t, duration_s: 60, efforts: [1, 2].map((n) => ({ exercise_id: a.ex, kind: "work", seq: n, weight: 45, reps: 5 })) }); },

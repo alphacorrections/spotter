@@ -104,7 +104,7 @@ function weekCard(st) {
   if (!ses) detail = `<div class="glass"><div class="empty">Rest day. Walk, stretch, eat, sleep.</div></div>`;
   else detail = sessionPreview(b, ses, wk) + (a ? `<p class="small muted mt">Done ${nice(a.started_at)}.</p>` : WK.sel !== p.index && st.kind !== "open" ? `<div class="acts mt"><button class="tp-btn tp-ghost tp-sm" data-act="weekStart" data-i="${WK.sel}">Do this one today instead</button></div>` : "");
   const ew = easyWeek(b);
-  return sect(`Week ${wk}`, `<button data-act="placeAsk">Change week or day</button> <button data-act="goCalendar">Calendar</button>`) +
+  return sect(`Week ${wk}`, `<button data-act="placeAsk">Week or day</button><button data-act="editPlan">Edit workouts</button><button data-act="goCalendar">Calendar</button>`) +
     (ew ? `<div class="liftnote hi" style="margin-bottom:10px"><b>Easy week until ${esc(nice(ew.to))}.</b> A third fewer sets, last time's weights, nothing pushed to failure. These sessions won't set your targets. Then week ${ew.resume.week} starts fresh.<br><button class="tp-btn tp-sm mt" data-act="easyEnd">End it early</button></div>` : "") +
     `<div class="wkstats"><span><b>${done}</b> of ${total} sessions</span><span><b>${other}</b> other in 7 days</span><span><b>${stepGoal().toLocaleString()}</b> step target</span></div>` +
     `<div class="wkstrip">${tabs}</div>` + detail;
