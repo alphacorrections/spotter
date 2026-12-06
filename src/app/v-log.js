@@ -31,7 +31,7 @@ ACT.coolOpen = () => {
     <div class="acts"><button class="tp-btn" data-close>Done</button></div>`);
 };
 
-const VERDICT = { first: ["First time", "plain"], beat: ["Beat it", "ok"], held: ["Held", "plain"], big_jump: ["Big jump", "warn"], down: ["Down", "bad"] };
+const VERDICT = { first: ["First time", "plain"], beat: ["Beat it", "ok"], held: ["Held", "plain"], big_jump: ["Big jump", "warn"], down: ["Down", "bad"], back: ["First week back", "plain"] };
 const EXTRA_KIND = { drop_set: "drop", double_drop: "drop", rest_pause: "rest_pause", rest_pause_stretch: "rest_pause", myo_reps: "myo", lengthened_partials: "partials" };
 const REST = { until: 0, timer: null, secs: 0, ex: null };
 

@@ -1,7 +1,7 @@
 // Today: the one screen that answers "what do I do now?"
 import { S, ex, ymd, nice, finished, activeBlock, fmtW, unit , inEasyWeek } from "./store.js";
 import { ACT, VIEWS, go, render, top, sect, row, note, icon, esc, pill, toast, sheet, closeSheet } from "./ui.js";
-import { todayState, startSession, startFreeSession, specFor, targetsFor, skipRest, gap, stalls, deload, stepGoal, stepsByDay, pos, phaseForWeek, nextSession , easyWeek , sessionOf } from "./train.js";
+import { todayState, startSession, startFreeSession, specFor, targetsFor, skipRest, gap, stalls, deload, stepGoal, stepsByDay, pos, phaseForWeek, nextSession , easyWeek , sessionOf , comeback } from "./train.js";
 import { FOCUS, TECH } from "./words.js";
 import { currentTarget } from "./v-coach.js";
 import { CLOUD } from "./cloud.js";
@@ -36,6 +36,7 @@ function coachCard(st) {
   const tips = [], stats = [];
   const g = gap();
   if (g.text && st.kind === "session") tips.push(g.text);
+  else if (comeback() && st.block && !easyWeek(st.block)) tips.push(`<b>First week back.</b> Targets match your last normal sessions, with nothing added. Coming back level or a little down is normal after an easy week. It returns within a session or two, and a dip this week won't count against you.`);
   const d = deload();
   if (d.due) tips.push(`<b>Consider an easy week.</b> ${esc(d.reasons.join(" and "))}. Same lifts and weights, two thirds of the sets.`);
   const stuck = stalls();

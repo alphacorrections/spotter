@@ -128,6 +128,11 @@ export function finished(domain) {
 /** Easy weeks, from every plan: [{ from, to }] as yyyy-mm-dd. Sets lifted in one never set future targets. */
 export function easyWeeks() { return S.blocks.flatMap((b) => (b.plan && b.plan.deloads) || []); }
 export function inEasyWeek(when) { const d = typeof when === "string" && when.length === 10 ? when : ymd(new Date(when)); return easyWeeks().some((w) => d >= w.from && d <= w.to); }
+/** The week after an easy week ends: the first sessions back, where matching your old numbers is the goal. */
+export function inComeback(when) {
+  const d = typeof when === "string" && when.length === 10 ? when : ymd(new Date(when));
+  return easyWeeks().some((w) => { if (!w.ended) return false; const end = new Date(w.to + "T12:00"); end.setDate(end.getDate() + 7); return d > w.to && d <= ymd(end); });
+}
 export function historyFor(exerciseId) {
   const out = [];
   for (const a of finished("strength")) {

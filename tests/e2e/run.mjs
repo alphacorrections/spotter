@@ -523,6 +523,21 @@ try {
     await act(small, "easyEnd");
     eb = (await state(small)).blocks.find((b) => b.status === "active");
     check(eb.position === first && !eb.plan.deloads.some((w) => !w.ended) && (await small.locator("text=Easy week until").count()) === 0, "ending the easy week starts the plan fresh at the week you picked", String(eb.position));
+    // ---- First week back: match, don't chase; a dip isn't marked Down
+    const dayAgo = (n) => { const d = new Date(Date.now() - n * 864e5); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+    await setState(small, (st, a) => { const b = st.blocks.find((x) => x.status === "active"); b.plan.deloads = [{ from: a.from, to: a.to, ended: a.today, resume: { week: 1, index: 0 } }]; delete b.plan.placed_at;
+      st.activities = st.activities.filter((x) => x.title !== "easy"); const bf = st.activities.find((x) => x.title === "before"); bf.started_at = bf.ended_at = a.t; bf.week = 9; },
+      { from: dayAgo(8), to: dayAgo(1), today: dayAgo(0), t: ago(10) });
+    await small.goto(APP + "#today"); await see(small, "First week back");
+    await small.locator('[data-act="start"], [data-act="startNext"]').first().click(); await small.locator("#lift0").waitFor();
+    const bw = await small.locator('#lift0 input[data-f="weight"]').first().inputValue(), br = await small.locator('#lift0 input[data-f="reps"]').first().inputValue();
+    check(+bw === 100 && +br === 10 && /First week back: match last time/.test(await small.locator("#lift0").innerText()), "the first session back asks you to match your last numbers, with nothing added", bw + " x " + br);
+    const rp = small.locator('#lift0 input[data-f="reps"]').first(); await rp.fill("7"); await rp.blur();
+    await act(small, "logSet", '[data-i="0"]'); await small.waitForTimeout(200);
+    const be = (await state(small)).activities.find((x) => x.open).efforts[0];
+    check(be.verdict === "back" && /First week back/.test(await small.locator("#lift0").innerText()) && !/Down/.test(await small.locator("#lift0").innerText()), "coming back a little down reads First week back, not Down", be.verdict);
+    await small.goto(APP + "#today"); await act(small, "cancelAsk"); await act(small, "discard");
+    await setState(small, (st) => { const b = st.blocks.find((x) => x.status === "active"); b.plan.deloads = []; });
     await setState(small, (st) => { st.activities = st.activities.filter((a) => a.title !== "before" && a.title !== "easy"); });
   }
   // ---- Day order

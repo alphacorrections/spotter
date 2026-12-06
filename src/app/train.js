@@ -1,6 +1,6 @@
 // Where the plan, the history and the coaching rules meet. Screens call these;
 // nothing here touches the page.
-import { S, touch, save, uid, ymd, daysBetween, ex, activeBlock, openSession, finished, historyFor, lastSets, lastStrengthDay, loadStep, incFor, unit, gear, inEasyWeek , touchMe } from "./store.js";
+import { S, touch, save, uid, ymd, daysBetween, ex, activeBlock, openSession, finished, historyFor, lastSets, lastStrengthDay, loadStep, incFor, unit, gear, inEasyWeek , touchMe , inComeback } from "./store.js";
 import { slotSpec, planSets, blockPosition, verdict, e1rm, phaseForWeek } from "../engine/progression.mjs";
 import { stalled, deloadCheck, gapRule, stepTarget } from "../engine/coach.mjs";
 
@@ -232,9 +232,20 @@ export function itemPlan(a, item) {
   if (b && easyWeek(b, ymd(new Date(a.started_at)))) {
     spec.sets = Math.max(1, Math.round(spec.sets * 2 / 3)); spec.intensifier = null; spec.progression = { type: "hold" };
     spec.effort = { text: "Easy week: last time's weights, stop 3 or more reps short of failure" }; spec.easy = true;
+  } else if (firstBack(spec.exercise, a)) {
+    // First time on this lift since the easy week: aim to match, not beat. A dip here is expected.
+    spec.progression = { type: "hold" }; spec.back = true;
+    spec.effort = { ...(spec.effort || {}), text: "First week back: match last time. Level or a little down is normal today." };
   }
   return { spec, targets: targetsFor(spec), block: b };
 }
+/** Is this the first session on a lift since an easy week ended (within the week after it)? */
+export function firstBack(exerciseId, a) {
+  const at = a ? a.started_at : new Date().toISOString();
+  if (!inComeback(at)) return false;
+  return !finished("strength").some((x) => x.id !== (a && a.id) && inComeback(x.started_at) && x.started_at < at && (x.efforts || []).some((e) => e.exercise_id === exerciseId && e.kind === "work"));
+}
+export const comeback = () => inComeback(ymd());
 export const itemKey = (item) => item.slot_key || "x:" + item.exercise_id;
 export function setsLogged(a, item) {
   return a.efforts.filter((e) => (item.slot_key ? e.slot_key === item.slot_key : !e.slot_key && e.exercise_id === item.exercise_id) && e.kind === "work").sort((x, y) => x.set_number - y.set_number);
@@ -252,12 +263,12 @@ export function logSet(a, item, n, weight, reps) {
     id: uid(), seq: 0, exercise_id: spec.exercise, slot_key: item.slot_key || null, set_number: n, kind: "work",
     weight: spec.load === "bodyweight" ? null : weight, weight_unit: spec.load === "bodyweight" ? null : unit(), reps,
     target_weight: t.weight ?? null, target_reps_low: t.low ?? null, target_reps_high: t.high ?? null,
-    verdict: spec.easy && before ? "held" : v.code, logged_at: new Date().toISOString(),
+    verdict: spec.easy && before ? "held" : spec.back && v.code === "down" ? "back" : v.code, logged_at: new Date().toISOString(),
   };
   a.efforts.push(e);
   a.efforts.forEach((x, i) => { x.seq = i; });
   save();
-  return { effort: e, verdict: spec.easy && before ? { code: "held", text: "Held", tone: "ok" } : v };
+  return { effort: e, verdict: spec.easy && before ? { code: "held", text: "Held", tone: "ok" } : spec.back && v.code === "down" ? { code: "back", text: "First week back", tone: "plain" } : v };
 }
 export function addExtra(a, parent, kind, weight, reps) {
   const e = { id: uid(), seq: a.efforts.length, exercise_id: parent.exercise_id, slot_key: parent.slot_key, set_number: parent.set_number, kind,
@@ -339,7 +350,7 @@ export function stalls() {
   const b = activeBlock();
   if (!b) return [];
   const ids = [...new Set(b.plan.sessions.flatMap((s) => s.slots.filter((sl) => sl.role !== "finisher").map((sl) => sl.exercise)))];
-  return ids.filter((id) => ex(id).load_type !== "bodyweight" && stalled(historyFor(id).map((h) => h.best))).map((id) => ex(id));
+  return ids.filter((id) => ex(id).load_type !== "bodyweight" && stalled(historyFor(id).filter((h) => !inComeback(h.at)).map((h) => h.best))).map((id) => ex(id));
 }
 /** opts.noWearable: judge sleep only from what you typed in, never from a linked device (for anything sent to Ask Coach). */
 export function deload(opts = {}) {
