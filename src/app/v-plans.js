@@ -238,7 +238,7 @@ VIEWS.editor = () => {
     h += `<div class="edopen"><div class="acts" style="justify-content:flex-end;margin:8px 0"><button class="tp-btn tp-ghost tp-sm" data-act="edAdd" data-s="${s.key}">+ Add a lift</button></div><div class="glass">`;
     s.slots.forEach((sl, i) => {
       const r = sl.reps[ph], sets = sl.sets ?? b.plan.roles?.[sl.role]?.sets ?? 3, ranged = Array.isArray(r);
-      h += `<div class="edrow"><div class="edname"><b>${esc(sl.display_name || ex(sl.exercise).name)}</b><span>${sl.role === "finisher" ? "finisher" : `<button type="button" class="rolebtn" data-act="edRole" data-k="${sl.key}" aria-label="Change between primary and accessory">${icon("swap")}${esc(sl.role)}</button>`}${sl.superset ? " · superset " + sl.superset : ""}${r === "skip" ? " · not in this phase" : ""}</span></div>
+      h += `<div class="edrow"><div class="edname"><button type="button" class="edlift" data-act="edSwap" data-k="${sl.key}" aria-label="Swap ${esc(sl.display_name || ex(sl.exercise).name)} for another lift"><b>${esc(sl.display_name || ex(sl.exercise).name)}</b>${icon("swap")}</button><span>${sl.role === "finisher" ? "finisher" : `<button type="button" class="rolebtn" data-act="edRole" data-k="${sl.key}" aria-label="Change between primary and accessory">${icon("swap")}${esc(sl.role)}</button>`}${sl.superset ? " · superset " + sl.superset : ""}${r === "skip" ? " · not in this phase" : ""}</span></div>
         <div class="edctl"><label><span>Sets</span><input class="tp-input" inputmode="numeric" data-chg="edSets" data-k="${sl.key}" value="${sets}" aria-label="Sets"></label>
         ${ranged ? `<label><span>Reps from</span><input class="tp-input" inputmode="numeric" data-chg="edLow" data-k="${sl.key}" value="${r[0]}" aria-label="Lowest reps"></label><label><span>to</span><input class="tp-input" inputmode="numeric" data-chg="edHigh" data-k="${sl.key}" value="${r[1]}" aria-label="Highest reps"></label>` : `<span class="small muted grow">${r === "amrap" ? "To failure" : ""}</span>`}
         </div><div class="edbtns"><button class="ibtn sm" data-act="edMove" data-k="${sl.key}" data-d="-1" aria-label="Move up"${i ? "" : " disabled"}>${icon("up")}</button><button class="ibtn sm" data-act="edMove" data-k="${sl.key}" data-d="1" aria-label="Move down"${i < s.slots.length - 1 ? "" : " disabled"}>${icon("down")}</button>
@@ -265,7 +265,7 @@ ACT.edRemove = (d, el) => {
   const b = edBlock(), f = findSlot(b, d.k);
   f.s.slots.splice(f.i, 1); touch(b); render();
 };
-ACT.edSwap = (d) => { ED.slot = d.k; openPicker("Change exercise", "edPick"); };
+ACT.edSwap = (d) => { ED.slot = d.k; const f = findSlot(edBlock(), d.k); openPicker(`Swap ${f.slot.display_name || ex(f.slot.exercise).name}`, "edPick", { from: f.slot.exercise }); };
 ACT.edFold = (d) => { if (ED.open.has(d.s)) ED.open.delete(d.s); else ED.open.add(d.s); render(); };
 ACT.edPick = (d) => { const b = edBlock(), f = findSlot(b, ED.slot); f.slot.exercise = d.id; delete f.slot.display_name; delete f.slot.alternates; applyLoad(f.slot, d.id); touch(b); closeSheet(); render(); };
 ACT.edAdd = (d) => { ED.session = d.s; openPicker("Add a lift", "edAddPick"); };

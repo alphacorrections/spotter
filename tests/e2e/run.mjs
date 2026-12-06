@@ -215,6 +215,17 @@ try {
   await tap(k, '[data-act="edRole"][data-k="legs_a.crunch"]');
   rl = (await state(k)).blocks.find((b) => b.status === "active").plan.sessions[0].slots.find((x) => x.key === "legs_a.crunch");
   check(rl.role === "accessory" && (await k.locator('input[data-chg="edSets"][data-k="legs_a.crunch"]').inputValue()) === "3", "and switched back to accessory");
+  // Tap a lift's name to swap it: opens on that lift's category, other categories one tap away
+  await tap(k, '.edlift[data-k="legs_a.crunch"]'); await k.locator("#excats").waitFor();
+  const onCat = await k.locator("#excats .chip.on").innerText(), inCat = await k.locator("#exlist").innerText();
+  check(onCat === "Core" && /Crunch/.test(inCat) && !/Bench Press/.test(inCat) && (await k.locator('#exlist [data-act="edPick"]').count()) > 15 && /Not on the list/.test(await k.locator("#sheet").innerText()), "tapping a lift's name opens the swap list on its own category, with a way to add your own", onCat);
+  await snap(k, "swap-picker", 390);
+  await tap(k, '#excats [data-v="chest"]');
+  check(/Bench Press/.test(await k.locator("#exlist").innerText()) && (await k.locator("#excats .chip.on").innerText()) === "Chest", "any other category is one tap away");
+  await tap(k, '#excats [data-v="core"]'); await tap(k, '#exlist [data-act="edPick"][data-id="Plank"]');
+  rl = (await state(k)).blocks.find((b) => b.status === "active").plan.sessions[0].slots.find((x) => x.key === "legs_a.crunch");
+  check(rl.exercise === "Plank" && rl.role === "accessory", "picking one swaps the lift in place");
+  await tap(k, '.edlift[data-k="legs_a.crunch"]'); await tap(k, '#exlist [data-act="edPick"][data-id="Cable_Crunch"]');
   const sets = k.locator('input[data-chg="edSets"][data-k="legs_a.lunge"]'); await sets.fill("5"); await sets.blur();
   await act(k, "edAdd", '[data-s="legs_a"]'); await k.fill("#exq", "hack squat"); await act(k, "edAddPick", '[data-id="Hack_Squat"]');
   await snap(k, "editor");

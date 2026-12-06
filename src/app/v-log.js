@@ -316,18 +316,35 @@ ACT.swapDo = (d) => {
 };
 
 // ---------------------------------------------------------------- exercise picker (shared)
-const PICK = { act: "", q: "" };
+const PICK = { act: "", q: "", cat: "" };
+// Categories people think in, each a set of the library's muscle names. "mine" is lifts you made.
+const CATS = [["chest", "Chest", ["chest"]], ["back", "Back", ["lats", "middle back", "lower back", "traps"]], ["shoulders", "Shoulders", ["shoulders", "neck"]],
+  ["biceps", "Biceps", ["biceps"]], ["triceps", "Triceps", ["triceps"]], ["forearms", "Forearms", ["forearms"]], ["quads", "Quads", ["quadriceps"]],
+  ["hamstrings", "Hamstrings", ["hamstrings"]], ["glutes", "Glutes", ["glutes"]], ["calves", "Calves", ["calves"]], ["hips", "Inner and outer hip", ["adductors", "abductors"]],
+  ["core", "Core", ["abdominals"]], ["mine", "My lifts", []]];
+const catOf = (e) => (e.id.startsWith("u_") && !(e.muscles || []).length ? "mine" : (CATS.find((c) => c[2].includes((e.muscles || [])[0])) || [""])[0]);
 function pickList() {
   const q = PICK.q.toLowerCase().trim();
   const pool = allExercises().filter((e) => e.domain === "strength" || !e.domain);
-  const hits = (q ? pool.filter((e) => e.name.toLowerCase().includes(q) || (e.muscles || []).some((m) => m.includes(q))) : pool.filter((e) => ["Barbell_Squat", "Barbell_Bench_Press_-_Medium_Grip", "Barbell_Deadlift", "Pullups", "Dumbbell_Shoulder_Press", "Seated_Cable_Rows", "Leg_Press", "Barbell_Curl", "Triceps_Pushdown", "Pushups"].includes(e.id) || e.id.startsWith("u_"))).slice(0, 30);
-  return hits.map((e) => row({ tile: icon("dumbbell"), title: e.name, sub: `${(e.muscles || [])[0] || "custom"} · ${gearName(e.equipment)}`, act: PICK.act, data: { id: e.id }, chev: false })).join("") ||
-    `<div class="empty">No exercise by that name.<br><button class="tp-btn tp-sm" data-act="newExercise">Create “${esc(PICK.q)}”</button></div>`;
+  const hits = q ? pool.filter((e) => e.name.toLowerCase().includes(q) || (e.muscles || []).some((m) => m.includes(q))).slice(0, 40)
+    : PICK.cat ? pool.filter((e) => (PICK.cat === "mine" ? e.id.startsWith("u_") : catOf(e) === PICK.cat)).sort((a, b) => a.name.localeCompare(b.name))
+    : pool.filter((e) => ["Barbell_Squat", "Barbell_Bench_Press_-_Medium_Grip", "Barbell_Deadlift", "Pullups", "Dumbbell_Shoulder_Press", "Seated_Cable_Rows", "Leg_Press", "Barbell_Curl", "Triceps_Pushdown", "Pushups"].includes(e.id) || e.id.startsWith("u_")).slice(0, 30);
+  const add = row({ tile: icon("plus"), title: "Add a lift that's not on the list", sub: q ? `Create “${PICK.q.trim()}”` : "Name it and it's yours", act: "newExercise", chev: false });
+  return (hits.map((e) => row({ tile: icon("dumbbell"), title: e.name, sub: `${(e.muscles || [])[0] || "custom"} · ${gearName(e.equipment)}`, act: PICK.act, data: { id: e.id }, chev: false })).join("") ||
+    `<div class="empty">${q ? "No exercise by that name." : "Nothing here yet."}</div>`) + (q || hits.length < 8 ? add : "");
 }
-export function openPicker(title, act) {
-  PICK.act = act; PICK.q = "";
-  sheet(title, `<input class="tp-input" id="exq" type="search" placeholder="Search 880 exercises, or a muscle" autocomplete="off"><div class="glass mt" id="exlist">${pickList()}</div>`);
+const catChips = () => `<div class="catrow" id="excats">${[["", "Popular"]].concat(CATS).map(([v, l]) => `<button type="button" class="chip${PICK.cat === v ? " on" : ""}" data-act="pickCat" data-v="${v}" aria-pressed="${PICK.cat === v}">${l}</button>`).join("")}</div>`;
+/** opts.from: a lift to start from. The picker opens on that lift's category, with every other category one tap away. */
+export function openPicker(title, act, opts = {}) {
+  PICK.act = act; PICK.q = ""; PICK.cat = opts.from ? catOf(ex(opts.from)) : "";
+  sheet(title, `<input class="tp-input" id="exq" type="search" placeholder="Search every exercise, or a muscle" autocomplete="off">${catChips()}<button type="button" class="tp-btn tp-ghost tp-sm mt" data-act="newExercise">${icon("plus")} Not on the list? Add your own</button><div class="glass mt" id="exlist">${pickList()}</div>`);
+  const on = document.querySelector("#excats .on"); if (on && on.scrollIntoView) on.scrollIntoView({ inline: "center", block: "nearest" });
 }
+ACT.pickCat = (d) => {
+  PICK.cat = d.v; PICK.q = ""; const q = document.getElementById("exq"); if (q) q.value = "";
+  document.querySelectorAll("#excats .chip").forEach((c) => { const y = c.getAttribute("data-v") === d.v; c.classList.toggle("on", y); c.setAttribute("aria-pressed", y); });
+  const el = document.getElementById("exlist"); if (el) { el.innerHTML = pickList(); el.scrollTop = 0; }
+};
 document.addEventListener("input", (e) => {
   if (e.target.id !== "exq") return;
   PICK.q = e.target.value;

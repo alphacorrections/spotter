@@ -234,3 +234,5 @@ html,body,#app,button,a,label,input,select,textarea,.tp-row,.chip{touch-action:m
 label.tp-btn{cursor:pointer}
 
 .tp-sect>span:first-child,.tp-sect button{white-space:nowrap}.tp-sect{flex-wrap:wrap;row-gap:6px}.tp-sect{gap:6px}.tp-sect>span:first-child::before{margin-right:6px}
+.catrow{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.catrow::-webkit-scrollbar{display:none}.catrow .chip{flex:none;white-space:nowrap}
+.edlift{display:inline-flex;align-items:center;gap:8px;background:none;border:0;color:inherit;font:inherit;padding:4px 0;margin:-4px 0;text-align:left;cursor:pointer}.edlift svg{width:16px;height:16px;opacity:.6;flex:none}
