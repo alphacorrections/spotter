@@ -33,6 +33,16 @@ test("replay: the engine reproduces the sheet's NEXT TARGET column from the temp
   assert.equal(same, sheet.rows.length - 5);
 });
 
+test("straight hypertrophy: first-phase reps and finishers for the whole block", () => {
+  const st = { ...block2, style: "straight" };
+  assert.equal(phaseForWeek(st, 6).key, "base");
+  assert.deepEqual(phaseForWeek(st, 6).weeks, [1, 8]);
+  assert.throws(() => phaseForWeek(st, 9));
+  const w6 = slotSpec(st, "upper_1.lateral", 6);
+  assert.deepEqual([w6.reps, w6.intensifier], [[12, 15], null], "no heavy reps, no drop sets");
+  assert.equal(slotSpec(st, "upper_1.finisher", 7).active, true, "finishers run to the end");
+  assert.equal(phaseForWeek(block2, 6).key, "heavy", "the template itself is untouched");
+});
 test("phases and slot defaults resolve from the template", () => {
   assert.equal(phaseForWeek(block2, 4).key, "base");
   assert.equal(phaseForWeek(block2, 5).key, "heavy");

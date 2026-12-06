@@ -2,7 +2,7 @@
 // that lets you change anything about a plan once it is yours.
 import { S, touch, save, uid, ex, allExercises, templates, template, activeBlock, openSession, nice, gear , ymd, touchMe } from "./store.js";
 import { ACT, CHG, VIEWS, R, go, render, top, backTop, sect, row, note, icon, esc, pill, sheet, closeSheet, toast, chips, field, val } from "./ui.js";
-import { startBlock, endBlock, resumeBlock, pos, phaseForWeek, nextSession, SIZES, sizeName, hasSizes, sizePlan, sizeFacts, resizeBlock, isCustom, ensureSize, isNoGo, reorderDays, sessionOf, setPlace , easyWeek, startEasyWeek, endEasyWeek } from "./train.js";
+import { startBlock, endBlock, resumeBlock, pos, phaseForWeek, nextSession, SIZES, sizeName, hasSizes, sizePlan, sizeFacts, resizeBlock, isCustom, ensureSize, isNoGo, reorderDays, sessionOf, setPlace , easyWeek, startEasyWeek, endEasyWeek , STYLES, hasStyles, styleOf, setStyle } from "./train.js";
 import { FOCUS, TECH, EQUIPMENT } from "./words.js";
 import { openPicker } from "./v-log.js";
 import { currentTarget } from "./v-coach.js";
@@ -31,7 +31,7 @@ VIEWS.plans = () => {
     h += `<div class="glass hero tp-rise"><div class="label">Running now</div><div class="heroT">${esc(b.title)}</div>
       <div class="small muted">Week ${wk} of ${b.plan.weeks} · ${esc(phaseForWeek(b.plan, wk).name)} · ${esc(FOCUS[b.focus].name)}${b.plan.size ? " · " + sizeName(b.plan.size) + (isCustom(b, template(b.program_slug)) ? ", customized" : "") : ""}</div>
       <div class="bar" style="margin-top:12px"><i style="width:${pct}%"></i></div>
-      <div class="flex mt"><button class="tp-btn tp-sm" data-act="editPlan">Edit plan</button>${template(b.program_slug) && hasSizes(template(b.program_slug)) ? `<button class="tp-btn tp-ghost tp-sm" data-act="sizeAsk">Size</button>` : ""}<button class="tp-btn tp-ghost tp-sm" data-act="orderAsk">Day order</button><button class="tp-btn tp-ghost tp-sm" data-act="placeAsk">Week and day</button>${easyWeek(b) ? "" : `<button class="tp-btn tp-ghost tp-sm" data-act="easyAsk">Easy week</button>`}<button class="tp-btn tp-ghost tp-sm" data-act="planDetail" data-id="${b.id}" data-block="1">See it all</button><button class="tp-btn tp-ghost tp-sm" data-act="endAsk" data-id="${b.id}">End</button></div>
+      <div class="flex mt"><button class="tp-btn tp-sm" data-act="editPlan">Edit plan</button>${template(b.program_slug) && hasSizes(template(b.program_slug)) ? `<button class="tp-btn tp-ghost tp-sm" data-act="sizeAsk">Size</button>` : ""}${hasStyles(b.plan) ? `<button class="tp-btn tp-ghost tp-sm" data-act="styleAsk">Phases</button>` : ""}<button class="tp-btn tp-ghost tp-sm" data-act="orderAsk">Day order</button><button class="tp-btn tp-ghost tp-sm" data-act="placeAsk">Week and day</button>${easyWeek(b) ? "" : `<button class="tp-btn tp-ghost tp-sm" data-act="easyAsk">Easy week</button>`}<button class="tp-btn tp-ghost tp-sm" data-act="planDetail" data-id="${b.id}" data-block="1">See it all</button><button class="tp-btn tp-ghost tp-sm" data-act="endAsk" data-id="${b.id}">End</button></div>
       <button class="tp-btn tp-ghost tp-block mt" data-act="goAsk" data-q="Change my plan: ">${icon("spark")} Ask Coach to change it</button></div>`;
   }
   const old = S.blocks.filter((x) => x.status !== "active").sort((a, c) => (c.started_on || "").localeCompare(a.started_on || "")).slice(0, 5);
@@ -52,6 +52,10 @@ ACT.planFocus = (d) => { F.focus = d.v; render(); };
 
 // Size picker: Starter, Standard, Full. Shows what each one costs in lifts and time.
 const PS = { size: 2, id: null };
+function stylePick(cur, act) {
+  return `<div class="sizes">` + STYLES.map(([v, name, why]) => `<button type="button" class="sizeopt${v === cur ? " on" : ""}" data-act="${act}" data-v="${v}" aria-pressed="${v === cur}"><b>${name}</b><em>${why}</em></button>`).join("") + `</div>`;
+}
+const startTop = (t) => (hasSizes(t) ? sect("How much work") + sizePick(t, PS.size, "planSize") : "") + (hasStyles(t) ? sect("How the weeks run") + stylePick(PS.style, "planStyle") : "");
 function sizePick(t, cur, act) {
   return `<div class="sizes">` + SIZES.map(([n, name, why]) => { const f = sizeFacts(t, n); return `<button type="button" class="sizeopt${n === cur ? " on" : ""}" data-act="${act}" data-v="${n}" aria-pressed="${n === cur}"><b>${name}</b><span>${f.lifts} lifts a day · about ${f.minutes} min</span><em>${why}</em></button>`; }).join("") + `</div>`;
 }
@@ -74,14 +78,21 @@ ACT.planDetail = (d) => {
   if (d.block) { const b = S.blocks.find((x) => x.id === d.id); return sheet(b.title, planBody(b.plan) + `<div class="acts"><button class="tp-btn" data-close>Close</button></div>`); }
   const t = allPlans().find((x) => (x.mine || x.slug) === d.id);
   const b = activeBlock();
-  PS.id = d.id; PS.size = t.size || 2;
-  sheet(t.title, `<div id="planbody">${hasSizes(t) ? sect("How much work") + sizePick(t, PS.size, "planSize") : ""}${planBody(t, PS.size)}</div>` + (b ? `<p class="small muted mt">Starting this pauses ${esc(b.title)}. It stays in your list and you can go back to it.</p>` : "") +
+  PS.id = d.id; PS.size = t.size || 2; PS.style = "phased";
+  sheet(t.title, `<div id="planbody">${startTop(t)}${planBody(t, PS.size)}</div>` + (b ? `<p class="small muted mt">Starting this pauses ${esc(b.title)}. It stays in your list and you can go back to it.</p>` : "") +
     `<div class="acts"><button class="tp-btn tp-ghost" data-close>Not now</button><button class="tp-btn" data-act="planStart" data-id="${esc(d.id)}">Start this plan</button></div><div class="acts"><button class="tp-btn tp-ghost tp-sm" data-act="planWeekAsk" data-id="${esc(d.id)}">Already part-way through it?</button></div>`);
 };
 ACT.planSize = (d) => {
   PS.size = +d.v; const t = allPlans().find((x) => (x.mine || x.slug) === PS.id), el = document.getElementById("planbody");
-  el.innerHTML = sect("How much work") + sizePick(t, PS.size, "planSize") + planBody(t, PS.size);
+  el.innerHTML = startTop(t) + planBody(t, PS.size);
 };
+ACT.planStyle = (d) => { PS.style = d.v; const t = allPlans().find((x) => (x.mine || x.slug) === PS.id), el = document.getElementById("planbody"); el.innerHTML = startTop(t) + planBody(t, PS.size); };
+// On a running plan: switch how the remaining weeks run. Nothing logged changes.
+ACT.styleAsk = () => {
+  const b = activeBlock(); if (!b || !hasStyles(b.plan)) return;
+  sheet("How the weeks run", `<p class="small muted">Both build muscle about equally. The heavy phase adds strength and variety; straight keeps you in the higher rep ranges. Switching changes the weeks ahead, not what you've logged.</p>${stylePick(styleOf(b.plan), "styleDo")}<div class="acts"><button class="tp-btn tp-ghost" data-close>Close</button></div>`);
+};
+ACT.styleDo = (d) => { const b = activeBlock(); setStyle(b, d.v); closeSheet(); render(); toast(d.v === "straight" ? "Straight hypertrophy: same reps and finishers all the way" : "Build, then heavy: weeks 5 to 8 go heavier"); };
 // Where you are in the plan: the week, and the day that is up next. For when life got in the way and the app has drifted.
 const PL = { week: 1, index: 0 };
 function placeBody() {
@@ -182,7 +193,7 @@ ACT.planStart = (d) => {
   if (openSession()) return toast("Finish the session you have open first");
   const t = allPlans().find((x) => (x.mine || x.slug) === d.id);
   const tpl = { ...t }; delete tpl.mine;
-  startBlock(tpl, { nutritionPhase: currentTarget()?.phase, programId: t.mine || null, size: PS.id === d.id ? PS.size : undefined });
+  startBlock(tpl, { nutritionPhase: currentTarget()?.phase, programId: t.mine || null, size: PS.id === d.id ? PS.size : undefined, style: PS.id === d.id ? PS.style : undefined });
   closeSheet(); go("today"); toast(`${t.title} started`);
 };
 // Joining a plan you are already running elsewhere: pick the week, and sessions you logged for it count.
@@ -196,7 +207,7 @@ ACT.planStartAt = (d) => {
   if (openSession()) return toast("Finish the session you have open first");
   const t = allPlans().find((x) => (x.mine || x.slug) === d.id), w = +d.w;
   const tpl = { ...t }; delete tpl.mine;
-  const b = startBlock(tpl, { nutritionPhase: currentTarget()?.phase, programId: t.mine || null, position: (w - 1) * tpl.rotation.length, size: PS.id === d.id ? PS.size : undefined });
+  const b = startBlock(tpl, { nutritionPhase: currentTarget()?.phase, programId: t.mine || null, position: (w - 1) * tpl.rotation.length, size: PS.id === d.id ? PS.size : undefined, style: PS.id === d.id ? PS.style : undefined });
   const keys = tpl.sessions.map((x) => x.key), cut = new Date(Date.now() - 9 * 864e5).toISOString();
   let n = 0;
   for (const a of S.activities) if (!a.block_id && a.ended_at && a.week === w && keys.includes(a.session_key) && a.started_at >= cut) { a.block_id = b.id; touch(a); n++; }
@@ -228,7 +239,7 @@ VIEWS.editor = () => {
   if (!b) return backTop("Edit plan", "", "goPlans") + `<div class="glass"><div class="empty">No plan to edit yet.</div></div>`;
   const ph = edPhase(b), phName = b.plan.phases.find((p) => p.key === ph).name;
   let h = backTop("Edit plan", b.title, "goToday", `<button class="tp-btn tp-sm" data-act="goToday">Done</button>`) +
-    note(`Changes are yours alone and apply from your next session. Rep ranges shown are for the current phase: <b>${esc(phName)}</b>. Tap <b>primary</b> or <b>accessory</b> under a lift to switch it.`);
+    note(`Changes are yours alone and apply from your next session. Rep ranges shown are for the current phase: <b>${esc(phName)}</b>. Tap a lift's name to swap it. Tap <b>primary</b> or <b>accessory</b> under a lift to switch it.`);
   // Days start folded, except the one that is up next, so the page is a short list you open as needed.
   if (ED.block !== b.id || !ED.open) { ED.block = b.id; const p = pos(b); ED.open = new Set([(!p.done && p.entry.session) || nextSession(b)?.session.key || b.plan.sessions[0].key]); }
   for (const s of b.plan.sessions) {
@@ -297,6 +308,7 @@ export function describeChanges(b, changes) {
     else if (c.op === "sets") { text = `${at}: ${f ? name(f.slot.exercise) : c.slot}, ${c.sets} sets`; problem = !f ? "that lift is not in your plan" : !(Number.isInteger(+c.sets) && +c.sets >= 1 && +c.sets <= 8) ? "sets out of range" : ""; }
     else if (c.op === "reps") { text = `${at}: ${f ? name(f.slot.exercise) : c.slot}, ${range(c.reps) ? c.reps[0] + "–" + c.reps[1] : "?"} reps`; problem = !f ? "that lift is not in your plan" : !range(c.reps) ? "reps out of range" : ""; }
     else if (c.op === "size") { text = `Change the plan size to ${sizeName(+c.size) || "?"}`; problem = !SIZE_OK(b) ? "this plan has one size" : ![1, 2, 3].includes(+c.size) ? "not a size" : ""; }
+    else if (c.op === "style") { const nm = (STYLES.find((x) => x[0] === c.style) || [])[1]; text = `Run the plan as: ${nm || "?"}`; problem = !hasStyles(b.plan) ? "this plan has one way to run" : !nm ? "not an option" : styleOf(b.plan) === c.style ? "already set" : ""; }
     else if (c.op === "easy_week") {
       const to = String(c.until || ""), w = +c.resume_week || Math.min(pos(b).week, b.plan.weeks), ok = /^\d{4}-\d\d-\d\d$/.test(to) && to >= ymd() && to <= ymd(new Date(Date.now() + 13 * 864e5));
       text = `Easy week until ${ok ? nice(to) : to}, then start fresh at week ${w}`; problem = !ok ? "the end date must be within the next two weeks" : !(w >= 1 && w <= b.plan.weeks) ? "not a week in this plan" : easyWeek(b) ? "an easy week is already running" : "";
@@ -328,6 +340,7 @@ export function applyPlanChanges(b, changes) {
     else if (c.op === "sets") f.slot.sets = +c.sets;
     else if (c.op === "reps") { for (const k of Object.keys(f.slot.reps)) if (Array.isArray(f.slot.reps[k])) f.slot.reps[k] = [+c.reps[0], +c.reps[1]]; }
     else if (c.op === "size") resizeBlock(b, SIZE_OK(b), +c.size);
+    else if (c.op === "style") setStyle(b, c.style);
     else if (c.op === "easy_week") startEasyWeek(b, String(c.until), { week: +c.resume_week || Math.min(pos(b).week, b.plan.weeks) });
     else if (c.op === "place") setPlace(b, +c.week, b.plan.rotation.findIndex((e) => e.session === c.session));
     else if (c.op === "no_go") { S.me.no_go.push({ exercise_id: c.exercise, reason: String(c.reason || "pain").slice(0, 40), since: ymd() }); touchMe(); }

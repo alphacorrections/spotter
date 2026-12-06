@@ -65,6 +65,7 @@ export function startBlock(tpl, opts = {}) {
     plan: hasSizes(tpl) ? sizePlan(tpl, opts.size || tpl.size || 2) : JSON.parse(JSON.stringify(tpl)), status: "active", position: opts.position || 0,
     started_on: ymd(), finished_on: null, last_done: null,
   };
+  if (opts.style === "straight" && hasStyles(b.plan)) b.plan.style = "straight";
   S.blocks.push(b);
   touch(b);
   return b;
@@ -394,3 +395,10 @@ export function suggestShortRest() {
   const st = S.me.settings, t = st.restSeen;
   return (st.rest || "standard") !== "short" && !st.restHintNo && t && t.n >= 15 && t.short / t.n >= 0.7;
 }
+
+// ---- How the weeks run. Hypertrophy plans with two phases can run phased (build, then heavy) or straight.
+export const STYLES = [["phased", "Build, then heavy", "Weeks 1 to 4 build reps with finishers. Weeks 5 to 8 go heavier with lower reps and last-set techniques."],
+  ["straight", "Straight hypertrophy", "The same rep ranges and finishers for the whole block. No heavy phase."]];
+export const hasStyles = (plan) => plan.focus === "hypertrophy" && (plan.phases || []).length === 2;
+export const styleOf = (plan) => (plan.style === "straight" ? "straight" : "phased");
+export function setStyle(b, style) { if (!hasStyles(b.plan)) return false; if (style === "straight") b.plan.style = "straight"; else delete b.plan.style; touch(b); return true; }

@@ -9,6 +9,9 @@ export function e1rm(weight, reps) {
 
 /** Which phase a week belongs to. */
 export function phaseForWeek(template, week) {
+  // "straight": the first phase's reps and finishers for the whole block, no heavier second half.
+  if (template.style === "straight" && template.phases.length > 1 && week >= 1 && week <= template.weeks)
+    return { ...template.phases[0], name: "Straight hypertrophy", weeks: [1, template.weeks], note: "Same rep ranges all the way. Add reps until you reach the top of each range, then add weight." };
   const phase = template.phases.find((p) => week >= p.weeks[0] && week <= p.weeks[1]);
   if (!phase) throw new Error(`week ${week} is outside this ${template.weeks}-week block`);
   return phase;

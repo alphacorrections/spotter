@@ -215,7 +215,26 @@ try {
   await tap(k, '[data-act="edRole"][data-k="legs_a.crunch"]');
   rl = (await state(k)).blocks.find((b) => b.status === "active").plan.sessions[0].slots.find((x) => x.key === "legs_a.crunch");
   check(rl.role === "accessory" && (await k.locator('input[data-chg="edSets"][data-k="legs_a.crunch"]').inputValue()) === "3", "and switched back to accessory");
+  // How the weeks run: build then heavy, or straight
+  await k.goto(APP + "#plans"); await act(k, "styleAsk");
+  check((await k.locator('#sheet [data-act="styleDo"]').count()) === 2 && (await k.locator('#sheet .sizeopt.on').getAttribute("data-v")) === "phased", "a running hypertrophy plan offers Build then heavy or Straight, and starts on Build then heavy");
+  await tap(k, '#sheet [data-act="styleDo"][data-v="straight"]');
+  await setState(k, (st) => { const b = st.blocks.find((x) => x.status === "active"); b._was = b.position; b.position = 5 * b.plan.rotation.length; });
+  await k.goto(APP + "#plans");
+  check((await state(k)).blocks.find((b) => b.status === "active").plan.style === "straight" && /Week 6 of 8 · Straight hypertrophy/.test(await k.locator("#app").innerText()), "Straight keeps week 6 in the first phase");
+  await act(k, "styleAsk"); await tap(k, '#sheet [data-act="styleDo"][data-v="phased"]');
+  check(!(await state(k)).blocks.find((b) => b.status === "active").plan.style && !/Straight hypertrophy/.test(await k.locator("#app").innerText()), "and switching back restores the heavy phase");
+  await setState(k, (st) => { const b = st.blocks.find((x) => x.status === "active"); b.position = b._was; delete b._was; });
+  await act(k, "planDetail", '[data-id="upper-lower-4"]');
+  check((await k.locator('#sheet [data-act="planStyle"]').count()) === 2, "starting a hypertrophy plan asks how the weeks should run");
+  await tap(k, '#sheet [data-act="planStyle"][data-v="straight"]');
+  check((await k.locator('#sheet .sizeopt.on[data-act="planStyle"]').getAttribute("data-v")) === "straight", "and remembers the choice");
+  await snap(k, "plan-style", 390);
+  await k.locator("#sheet [data-close]").first().click();
+  await act(k, "editPlan"); await see(k, "Edit plan");
+  if (!(await k.locator('input[data-chg="edSets"][data-k="legs_a.lunge"]').count())) await act(k, "edFold", '[data-s="legs_a"]');
   // Tap a lift's name to swap it: opens on that lift's category, other categories one tap away
+  await snap(k, "editor-names", 390);
   await tap(k, '.edlift[data-k="legs_a.crunch"]'); await k.locator("#excats").waitFor();
   const onCat = await k.locator("#excats .chip.on").innerText(), inCat = await k.locator("#exlist").innerText();
   check(onCat === "Core" && /Crunch/.test(inCat) && !/Bench Press/.test(inCat) && (await k.locator('#exlist [data-act="edPick"]').count()) > 15 && /Not on the list/.test(await k.locator("#sheet").innerText()), "tapping a lift's name opens the swap list on its own category, with a way to add your own", onCat);
@@ -418,8 +437,8 @@ try {
   // ---- Plan sizes: Starter, Standard, Full
   await act(small, "finishAsk"); await act(small, "finishDo"); await tap(small, "#sheet [data-close]");
   await small.goto(APP + "#plans"); await tap(small, '[data-act="planDetail"][data-id="full-body-3"]');
-  const sizeTxt = await small.locator("#sheet .sizes").innerText();
-  check((await small.locator("#sheet .sizeopt").count()) === 3 && /5 lifts a day/.test(sizeTxt) && /7 lifts a day/.test(sizeTxt) && /9 lifts a day/.test(sizeTxt), "a plan shows three sizes with lifts and minutes for each", sizeTxt.replace(/\n/g, " ").slice(0, 200));
+  const sizeTxt = await small.locator("#sheet .sizes").first().innerText();
+  check((await small.locator('#sheet .sizeopt[data-act="planSize"]').count()) === 3 && /5 lifts a day/.test(sizeTxt) && /7 lifts a day/.test(sizeTxt) && /9 lifts a day/.test(sizeTxt), "a plan shows three sizes with lifts and minutes for each", sizeTxt.replace(/\n/g, " ").slice(0, 200));
   await tap(small, '#sheet [data-act="planSize"][data-v="1"]');
   check((await small.locator("#sheet .deep").first().locator(".kv").count()) === 5, "picking a size shows that size's lifts before you start");
   await snap(small, "plan-sizes", 340);
