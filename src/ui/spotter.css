@@ -236,3 +236,7 @@ label.tp-btn{cursor:pointer}
 .tp-sect>span:first-child,.tp-sect button{white-space:nowrap}.tp-sect{flex-wrap:wrap;row-gap:6px}.tp-sect{gap:6px}.tp-sect>span:first-child::before{margin-right:6px}
 .catrow{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.catrow::-webkit-scrollbar{display:none}.catrow .chip{flex:none;white-space:nowrap}
 .edlift{display:inline-flex;align-items:center;gap:8px;background:var(--tp-card);border:1px solid var(--tp-line);border-radius:12px;color:inherit;font:inherit;padding:8px 12px;margin:0 0 6px -4px;text-align:left;cursor:pointer;max-width:100%}.edlift:active{transform:scale(.98)}.edlift b{display:inline!important}.edlift svg{width:16px;height:16px;opacity:.7;flex:none}
+.lifthead .tp-tile.done{background:linear-gradient(140deg,#FF7A1A,#FFC53D);color:#3A1500;border:0;box-shadow:0 0 14px rgba(255,138,31,.35)}
+.lifthead .grow span.goal{font-size:15.5px;font-weight:700;color:var(--tp-ink);margin-top:3px;letter-spacing:.1px}.lifthead .grow span.goal i{font-style:normal;font-weight:500;font-size:12.5px;color:var(--tp-ink2)}
+.lift>.liftnote:not(.hi):not(.warn){font-size:12.5px;opacity:.72}
+.tilebtn{cursor:pointer;padding:0;font:inherit}

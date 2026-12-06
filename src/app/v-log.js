@@ -66,13 +66,13 @@ function card(a, item, idx) {
   const fold = (a.fold ||= {}), folded = allDone && (fold[k] === "shut" || (fold[k] !== "open" && !extraDue));
   if (folded) {
     const sum = logged.length ? logged.map((s) => setText(s, spec)).join(" · ") : "Skipped";
-    return `<div class="glass lift folded" id="lift${idx}"><button type="button" class="lifthead foldbtn" data-act="liftFold" data-i="${idx}" aria-expanded="false" aria-label="Open ${esc(spec.name || e.name)}"><span class="tp-tile done">${icon("check", 2.6)}</span><div class="grow"><b>${esc(spec.name || e.name)}</b><span>${esc(sum)}${skipped.length && logged.length ? ` · ${skipped.length} skipped` : ""}</span></div><span class="edchev">${icon("chev")}</span></button></div>`;
+    return `<div class="glass lift folded" id="lift${idx}"><button type="button" class="lifthead foldbtn" data-act="liftFold" data-i="${idx}" aria-expanded="false" aria-label="Open ${esc(spec.name || e.name)}"><span class="tp-tile done">${icon("trophy", 2)}</span><div class="grow"><b>${esc(spec.name || e.name)}</b><span>${esc(sum)}${skipped.length && logged.length ? ` · ${skipped.length} skipped` : ""}</span></div><span class="edchev">${icon("chev")}</span></button></div>`;
   }
   const rangeTxt = amrap ? `${spec.sets} rounds, as many as you can` : `${spec.sets} × ${spec.reps[0]}–${spec.reps[1]} ${measureWord(spec)}`;
   const tile = spec.role === "finisher" ? icon("flame") : spec.superset ? esc(spec.superset) : String(idx + 1);
-  let h = `<div class="glass lift" id="lift${idx}"><div class="lifthead"><span class="tp-tile">${tile}</span><div class="grow"><b>${esc(spec.name || e.name)}</b>` +
-    `<span>${esc(rangeTxt)}${spec.superset ? " · superset " + esc(spec.superset) : ""}</span></div>` +
-    `<button class="ibtn sm" data-act="how" data-i="${idx}" aria-label="How to do it">${icon("info")}</button><button class="ibtn sm" data-act="swapOpen" data-i="${idx}" aria-label="Swap exercise">${icon("swap")}</button></div>`;
+  let h = `<div class="glass lift" id="lift${idx}"><div class="lifthead">${allDone ? `<button type="button" class="tp-tile done tilebtn" data-act="liftFold" data-i="${idx}" data-shut="1" aria-label="Fold ${esc(spec.name || e.name)}">${icon("trophy", 2)}</button>` : `<span class="tp-tile">${tile}</span>`}<div class="grow"><b>${esc(spec.name || e.name)}</b>` +
+    `<span class="goal">${esc(rangeTxt)}${spec.superset ? `<i> · superset ${esc(spec.superset)}</i>` : ""}</span></div>` +
+    `${allDone ? `<button class="ibtn sm" data-act="liftFold" data-i="${idx}" data-shut="1" aria-label="Fold it back up">${icon("up")}</button>` : ""}<button class="ibtn sm" data-act="how" data-i="${idx}" aria-label="How to do it">${icon("info")}</button><button class="ibtn sm" data-act="swapOpen" data-i="${idx}" aria-label="Swap exercise">${icon("swap")}</button></div>`;
   if (isNoGo(spec.exercise)) h += `<div class="liftnote warn">This lift is on your no-go list. Swap it, or carry on if it feels fine now.</div>`;
   h += `<div class="liftnote">${last.length ? "Last time: " + esc(last.map((s) => setText(s, spec)).join(" · ")) : "First time on this lift. Today sets your starting point."}` +
     (spec.effort?.text ? `<br>${esc(spec.effort.text)}.` : "") + (e.equipment === "dumbbell" && !bw ? `<br>Weight is both dumbbells added together.` : "") + (spec.note ? `<br>Your note: ${esc(spec.note)}` : "") + `</div>`;

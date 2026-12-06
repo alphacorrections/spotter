@@ -85,9 +85,16 @@ try {
   check(foldedN >= 5 && (await k.locator("#lift0.folded .setrow").count()) === 0, "a finished lift folds down to one line", String(foldedN));
   await tap(k, '#lift0 [data-act="liftFold"]');
   check((await k.locator("#lift0 .setrow.done").count()) >= 3 && (await k.locator('#lift0 [data-act="unlog"]').count()) >= 3, "a folded lift opens again so its sets can be changed");
-  await tap(k, '#lift0 [data-act="liftFold"][data-shut]');
+  await tap(k, '#lift0 .liftfoot [data-act="liftFold"][data-shut]');
   check((await k.locator("#lift0.folded").count()) === 1, "and folds back");
   await snap(k, "log-folded");
+  { // A finished lift can be opened and folded back from its header
+    const f0 = await k.locator(".lift.folded").count();
+    await k.locator(".lift.folded .foldbtn").first().click(); await k.locator('.lifthead [data-act="liftFold"][data-shut="1"]').first().waitFor();
+    await snap(k, "log-reopened");
+    await k.locator('.lifthead .ibtn[data-act="liftFold"][data-shut="1"]').first().click(); await k.waitForTimeout(150);
+    check(f0 >= 1 && (await k.locator(".lift.folded").count()) === f0 && (await k.locator(".lift.folded .tp-tile.done svg").count()) >= 1, "a finished lift you opened folds back from its header", String(f0));
+  }
   check(a.efforts.every((e) => e.verdict === "first"), "first-time sets are marked First time, not judged");
   check(a.efforts.find((e) => e.exercise_id === "Sissy_Squat").weight === null, "bodyweight finisher logs reps with no weight");
   await act(k, "finishAsk"); await act(k, "rate", '[data-v="4"]'); await k.fill("#fnote", "Good start");
