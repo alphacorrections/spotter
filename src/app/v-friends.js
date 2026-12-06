@@ -1,7 +1,7 @@
 // Friends: groups joined by a six-character code, a feed of finished sessions,
 // and group blocks you run alongside each other. Needs an account and a connection.
 import { S, touch, save, ex, ago, finished, activeBlock, fmtW, fmtN } from "./store.js";
-import { ACT, VIEWS, R, go, render, top, sect, row, note, icon, esc, pill, sheet, closeSheet, toast, field, val , face } from "./ui.js";
+import { ACT, VIEWS, R, go, render, top, backTop, sect, row, note, icon, esc, pill, sheet, closeSheet, toast, field, val , face } from "./ui.js";
 import { CLOUD } from "./cloud.js";
 import { syncNow } from "./sync.js";
 import { startBlock, pos } from "./train.js";
@@ -10,7 +10,7 @@ import { subline, ICON } from "./v-progress.js";
 import { saveAsProgram } from "./v-plans.js";
 import { currentTarget } from "./v-coach.js";
 
-const G = { loaded: false, loading: false, error: null, groups: [], members: [], feed: [], reactions: [], comments: [], gblocks: [], runs: [], cur: null };
+const G = { page: "feed", loaded: false, loading: false, error: null, groups: [], members: [], feed: [], reactions: [], comments: [], gblocks: [], runs: [], cur: null };
 const REACT = ["💪", "🔥", "👏"];
 export function resetFriends() { Object.assign(G, { loaded: false, groups: [], members: [], feed: [], reactions: [], comments: [], gblocks: [], runs: [], cur: null, error: null }); }
 
@@ -58,6 +58,26 @@ function feedCard(a, gid) {
     <button class="chip" data-act="cmtOpen" data-id="${a.id}">Comment</button></div></div>`;
 }
 
+/** Who is on a shared plan right now (finished or paused runs don't count). */
+const runners = (gb) => G.runs.filter((r) => r.group_block_id === gb.id && r.status === "active");
+// Its own page: every plan shared with the group, the ones in use first.
+function plansPage(g, gbs) {
+  const sorted = gbs.slice().sort((a, b) => runners(b).length - runners(a).length);
+  let h = backTop("Plans", g.name, "grFeed", activeBlock() ? `<button class="tp-btn tp-sm" data-act="gbShareAsk" data-id="${g.id}">Share mine</button>` : "");
+  h += note("Plans people in this group have shared. Run one and you get your own copy: your weights, your swaps.");
+  h += sorted.length ? sorted.map((b) => blockCard(b, g.id)).join("") : `<div class="glass"><div class="empty">Nothing shared yet. Share the plan you are running and the others can run it with you.</div></div>`;
+  return h;
+}
+ACT.grPlans = () => { G.page = "plans"; render(); window.scrollTo(0, 0); };
+ACT.grFeed = () => { G.page = "feed"; render(); };
+ACT.gbDropAsk = (d) => { const gb = G.gblocks.find((x) => x.id === d.id); sheet("Take this plan out of the group?", `<p class="muted">${esc(gb.title)} leaves the group's list, along with its week-by-week chat. Anyone running it keeps their own copy and their history.</p><div class="acts"><button class="tp-btn tp-ghost" data-close>Keep it</button><button class="tp-btn tp-danger" data-act="gbDropDo" data-id="${gb.id}">Remove</button></div>`); };
+ACT.gbDropDo = async (d) => {
+  try {
+    await CLOUD.del("group_blocks", `id=eq.${d.id}`);
+    S.blocks.filter((b) => b.group_block_id === d.id).forEach((b) => { b.group_block_id = null; touch(b); });
+    closeSheet(); G.loaded = false; render(); toast("Removed from the group");
+  } catch (e) { toast(e.message); }
+};
 function blockCard(gb, gid) {
   const tpl = gb.programs?.template, len = tpl ? tpl.rotation.length : 7;
   const runs = G.runs.filter((r) => r.group_block_id === gb.id), mine = S.blocks.find((b) => b.group_block_id === gb.id);
@@ -65,9 +85,9 @@ function blockCard(gb, gid) {
   const myWeek = mine ? wk(mine.position) : runs.length ? Math.max(...runs.map((r) => wk(r.position))) : 1;
   const talk = G.comments.filter((c) => c.group_block_id === gb.id && c.week === myWeek);
   return `<div class="glass pad"><div class="feedhead"><span class="tp-tile">${icon("list")}</span><div class="grow"><b>${esc(gb.title)}</b><span>Shared by ${esc(nameOf(gb.author_id))} · ${gb.programs ? gb.programs.days_per_week + " days a week, " + gb.programs.weeks + " weeks" : ""}</span></div></div>
-    <div class="deep mt">${runs.map((r) => `<div class="kv"><span>${esc(nameOf(r.user_id))}</span><b>${r.status === "done" ? "Finished" : "Week " + wk(r.position)}</b></div>`).join("") || `<div class="small muted">Nobody has started it yet.</div>`}</div>
+    <div class="deep mt">${runs.filter((r) => r.status !== "paused").map((r) => `<div class="kv"><span>${esc(nameOf(r.user_id))}</span><b>${r.status === "done" ? "Finished" : "Week " + wk(r.position)}</b></div>`).join("") || `<div class="small muted">Nobody is running it right now.</div>`}</div>
     ${talk.length ? `<div class="mt">` + talk.map((c) => `<div class="cmt"><b>${esc(nameOf(c.user_id))}</b> ${esc(c.body)}</div>`).join("") + `</div>` : ""}
-    <div class="flex mt">${mine ? "" : `<button class="tp-btn tp-sm" data-act="gbJoin" data-id="${gb.id}">Run this with them</button>`}<button class="tp-btn tp-ghost tp-sm" data-act="cmtOpen" data-gb="${gb.id}" data-w="${myWeek}">Talk about week ${myWeek}</button></div></div>`;
+    <div class="flex mt">${mine ? "" : `<button class="tp-btn tp-sm" data-act="gbJoin" data-id="${gb.id}">Run this with them</button>`}<button class="tp-btn tp-ghost tp-sm" data-act="cmtOpen" data-gb="${gb.id}" data-w="${myWeek}">Talk about week ${myWeek}</button>${gb.author_id === CLOUD.uid() ? `<button class="tp-btn tp-ghost tp-sm" data-act="gbDropAsk" data-id="${gb.id}">Remove</button>` : ""}</div></div>`;
 }
 
 VIEWS.friends = () => {
@@ -85,9 +105,9 @@ VIEWS.friends = () => {
   h += `<div class="glass pad mt">
     <div class="faces">${ms.map((m) => `<span class="facecell">${faceOf(m.user_id)}<em>${esc(nameOf(m.user_id))}</em></span>`).join("")}</div>
     <div class="flex mt"><button class="pillbtn" data-act="grPrivacy" data-id="${g.id}" data-cur="${me?.detail_level || "full"}">You share: ${me?.detail_level === "names_only" ? "session names only" : "full detail"}</button><button class="pillbtn" data-act="grLeaveAsk" data-id="${g.id}">Leave</button></div></div>`;
-  const gbs = G.gblocks.filter((b) => b.group_id === g.id);
-  h += sect("Group blocks", activeBlock() ? `<button data-act="gbShareAsk" data-id="${g.id}">Share my plan</button>` : "");
-  h += gbs.length ? gbs.map((b) => blockCard(b, g.id)).join("") : `<div class="glass"><div class="empty">Share the plan you are running and the others can run it with you, each on their own weights.</div></div>`;
+  const gbs = G.gblocks.filter((b) => b.group_id === g.id), active = gbs.filter((b) => runners(b).length).length;
+  if (G.page === "plans") return plansPage(g, gbs);
+  h += `<button class="tp-row glass mt" data-act="grPlans"><span class="tp-tile">${icon("list")}</span><span class="tp-t"><b>Plans friends are running</b><span>${gbs.length ? `${active || "None"} in use · see who's on what, and join in` : "Share yours so the others can run it with you"}</span></span><span class="edchev">${icon("chev")}</span></button>`;
   const ids = new Set(ms.map((m) => m.user_id));
   const own = finished().filter((a) => a.pushed && a.source !== "import" && !/^Imported from your sheet/.test(a.note || "")).map((a) => ({ ...a, user_id: CLOUD.uid() }));
   const feed = G.feed.filter((a) => ids.has(a.user_id)).concat(own).sort((a, b) => b.started_at.localeCompare(a.started_at)).slice(0, 30);
@@ -178,6 +198,6 @@ ACT.gbJoin = (d) => {
 ACT.gbJoinDo = async (d) => {
   const gb = G.gblocks.find((x) => x.id === d.id), tpl = gb.programs.template;
   startBlock({ ...tpl, title: gb.title }, { groupBlockId: gb.id, programId: gb.program_id, position: (+d.w - 1) * tpl.rotation.length, nutritionPhase: currentTarget()?.phase });
-  closeSheet(); await syncNow(); G.loaded = false; go("today"); toast(`Running ${gb.title}`);
+  closeSheet(); await syncNow(); G.loaded = false; G.page = "feed"; go("today"); toast(`Running ${gb.title}`);
 };
 export { blockPosition, pos, save, note, row };

@@ -112,9 +112,15 @@ try {
     check((await k.locator('#sheet [data-act="shareOpen"]').count()) === 1, "the finish sheet offers a picture to share");
     await tap(k, '#sheet [data-act="shareOpen"]'); await k.locator("#shareimg").waitFor();
     const im = await k.evaluate(async () => { const i = document.getElementById("shareimg"); await i.decode(); return { w: i.naturalWidth, h: i.naturalHeight, alt: i.alt, src: i.src }; });
-    check(im.w === 1080 && im.h === 1350 && /Legs A: \d+ sets/.test(im.alt) && !/sleep score|readiness/i.test(await k.locator("#sheet").innerText().then((x) => x.replace(/no sleep, body or wearable numbers/, ""))), "the picture is a 1080 by 1350 card of this workout, with no health data", im.w + "x" + im.h + " " + im.alt);
+    check(im.w === 1080 && im.h === 1920 && /Legs A: \d+ sets/.test(im.alt) && !/sleep score|readiness/i.test(await k.locator("#sheet").innerText().then((x) => x.replace(/no sleep, body or wearable numbers/, ""))), "the picture is a tall 1080 by 1920 card of this workout, with no health data", im.w + "x" + im.h + " " + im.alt);
     if (SHOTS) fs.writeFileSync(path.join(SHOTS, "share-card.jpg"), Buffer.from(im.src.split(",")[1], "base64"));
     check((await k.locator('#sheet [data-act="shareSave"]').count()) === 1, "and it can be saved");
+    await tap(k, '#sheet [data-act="shareShape"][data-v="post"]');
+    const ip = await k.evaluate(async () => { const i = document.getElementById("shareimg"); await i.decode(); return { h: i.naturalHeight, src: i.src }; });
+    check(ip.h === 1350, "the shape can be switched to a 4:5 post");
+    if (SHOTS) fs.writeFileSync(path.join(SHOTS, "share-card-post.jpg"), Buffer.from(ip.src.split(",")[1], "base64"));
+    await tap(k, '#sheet [data-act="shareShape"][data-v="story"]');
+    im.src = await k.evaluate(async () => { const i = document.getElementById("shareimg"); await i.decode(); return i.src; });
     await k.fill("#sharenote", "First day back after the easy week. Legs felt strong and the bicep held up fine the whole way through.");
     await k.waitForFunction((old) => document.getElementById("shareimg").src !== old, im.src);
     const im1 = await k.evaluate(async () => { const i = document.getElementById("shareimg"); await i.decode(); return i.src; });
@@ -376,9 +382,17 @@ try {
 
   // Kevin shares his plan as a group block; Jake runs it
   await act(k, "frReload"); await see(k, "Strong week"); ok("Kevin sees Jake's comment");
+  check((await k.locator('[data-act="gbShareAsk"]').count()) === 0 && (await k.locator('[data-act="grPlans"]').count()) === 1, "the group page links to a plans page and keeps plans out of the feed");
+  await act(k, "grPlans"); await see(k, "Share mine");
+  await act(k, "gbShareAsk"); await k.fill("#gbtitle", "Old plan"); await act(k, "gbShareDo"); await see(k, "Old plan");
   await act(k, "gbShareAsk"); await k.fill("#gbtitle", "Block 2 together"); await act(k, "gbShareDo");
-  await see(k, "Shared by You");
-  await act(j, "frReload"); await see(j, "Block 2 together");
+  await see(k, "Block 2 together");
+  check((await k.locator('[data-act="gbDropAsk"]').count()) === 2 && /Nobody is running it right now/.test(await k.locator("#app").innerText()), "sharing a new plan leaves the old one listed as not in use, with a way to remove it");
+  await k.locator('.glass:has-text("Old plan") [data-act="gbDropAsk"]').click(); await tap(k, '#sheet [data-act="gbDropDo"]');
+  await k.waitForFunction(() => !/Old plan/.test(document.querySelector("#app").innerText) && /Block 2 together/.test(document.querySelector("#app").innerText));
+  check(n("select count(*) from group_blocks") === 1, "the person who shared a plan can take it out of the group");
+  await act(k, "grFeed");
+  await act(j, "frReload"); await see(j, "Plans friends are running"); await act(j, "grPlans"); await see(j, "Block 2 together");
   await act(j, "gbJoin"); await see(j, "Jump to week 2"); ok("joining late offers week 1 or the group's current week");
   await act(j, "gbJoinDo", '[data-w="1"]'); await see(j, "Up next");
   s = await state(j);
@@ -390,10 +404,16 @@ try {
   await j.waitForFunction(() => { const st = JSON.parse(localStorage.getItem("spotter.v1")); return st.activities.every((x) => !x._d) && st.blocks.every((b) => !b._d); }, null, { timeout: 15000 });
   s = await state(k);
   check(s.blocks[0].plan.sessions[0].slots[1].exercise === "Barbell_Glute_Bridge", "Jake's swap did not touch Kevin's plan");
+  { // Every verdict the app can write must be allowed by the database, or the session never syncs
+    let okAll = true, bad = "";
+    for (const v of ["first", "beat", "held", "big_jump", "down", "back"]) { try { sql(`update efforts set verdict='${v}' where id = (select id from efforts where kind='work' limit 1)`); } catch (e) { okAll = false; bad = v; } }
+    check(okAll, "the database accepts every verdict the app writes, including First week back", bad);
+  }
   await tap(k, '[data-nav="today"]'); await tap(k, '[data-nav="friends"]'); await act(k, "frReload");
-  await see(k, "Jake · Legs A"); await see(k, "Week 1");
-  ok("Kevin sees Jake's session and which week Jake is on");
-  await snap(k, "friends-group");
+  await see(k, "Jake · Legs A"); await snap(k, "friends-group");
+  await act(k, "grPlans"); await see(k, "Week 1"); await snap(k, "friends-plans");
+  ok("Kevin sees Jake's session, and on the plans page which week Jake is on");
+  await act(k, "grFeed");
 
   // Per-group privacy
   await act(k, "grPrivacy"); await see(k, "session names only");

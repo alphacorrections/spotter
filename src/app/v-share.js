@@ -5,8 +5,10 @@ import { S, ex, historyFor, nice, unit, fmtW } from "./store.js";
 import { ACT, sheet, toast, esc, icon } from "./ui.js";
 import { e1rm } from "./train.js";
 
-const W = 1080, H = 1350;                       // 4:5, the tallest shape most feeds show uncropped
-const SH = { id: null, blob: null, url: null, photo: null, note: null, t: null };
+const W = 1080;
+// Two shapes: tall fills a phone screen (stories); post is 4:5, the tallest most feeds show uncropped.
+const SHAPES = { story: { h: 1920, top: 150, bottom: 250, foot: 150 }, post: { h: 1350, top: 0, bottom: 150, foot: 70 } };
+const SH = { id: null, blob: null, url: null, photo: null, note: null, t: null, shape: "story" };
 const NOTE_MAX = 140;
 
 /** The facts for the card, worked out from one finished activity. */
@@ -50,7 +52,8 @@ function trophy(g, x, y, s, color) {
 }
 
 /** Draw the card. Returns the canvas. */
-export function drawCard(f, photo) {
+export function drawCard(f, photo, shape = "story") {
+  const SP = SHAPES[shape] || SHAPES.story, H = SP.h, T = SP.top;
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d"), cs = getComputedStyle(document.documentElement);
   const disp = (cs.getPropertyValue("--tp-display") || "").trim() || "sans-serif", body = (cs.getPropertyValue("--tp-font") || "").trim() || "sans-serif";
@@ -66,32 +69,32 @@ export function drawCard(f, photo) {
     // The photo fills the card; it is darkened at the top and bottom so the words stay readable.
     const k = Math.max(W / photo.width, H / photo.height), pw = photo.width * k, ph = photo.height * k;
     g.drawImage(photo, (W - pw) / 2, (H - ph) / 2, pw, ph);
-    const top = g.createLinearGradient(0, 0, 0, 420); top.addColorStop(0, "rgba(6,14,28,.86)"); top.addColorStop(1, "rgba(6,14,28,0)");
-    g.fillStyle = top; g.fillRect(0, 0, W, 420);
+    const top = g.createLinearGradient(0, 0, 0, 420 + T); top.addColorStop(0, "rgba(6,14,28,.86)"); top.addColorStop(1, "rgba(6,14,28,0)");
+    g.fillStyle = top; g.fillRect(0, 0, W, 420 + T);
     const bot = g.createLinearGradient(0, H - 760, 0, H); bot.addColorStop(0, "rgba(6,14,28,0)"); bot.addColorStop(0.45, "rgba(6,14,28,.78)"); bot.addColorStop(1, "rgba(6,14,28,.94)");
     g.fillStyle = bot; g.fillRect(0, H - 760, W, 760);
   }
 
   g.textBaseline = "alphabetic";
   // Header
-  g.fillStyle = GOLD; rr(g, P, 78, 34, 8, 4); g.fill();
-  g.font = `700 30px ${disp}`; g.fillStyle = GOLD; g.fillText("SPOTTER", P + 48, 92);
-  g.font = `500 30px ${body}`; g.fillStyle = DIM; g.textAlign = "right"; g.fillText(fit(g, [f.who, f.when].filter(Boolean).join(" · "), 560), W - P, 92); g.textAlign = "left";
+  g.fillStyle = GOLD; rr(g, P, 78 + T, 34, 8, 4); g.fill();
+  g.font = `700 30px ${disp}`; g.fillStyle = GOLD; g.fillText("SPOTTER", P + 48, 92 + T);
+  g.font = `500 30px ${body}`; g.fillStyle = DIM; g.textAlign = "right"; g.fillText(fit(g, [f.who, f.when].filter(Boolean).join(" · "), 560), W - P, 92 + T); g.textAlign = "left";
   // Title
-  g.font = `700 92px ${disp}`; g.fillStyle = INK; g.fillText(fit(g, f.title, W - P * 2), P, 232);
-  g.font = `500 34px ${body}`; g.fillStyle = DIM; g.fillText(fit(g, [f.plan, f.week].filter(Boolean).join(" · ") || "Logged in Spotter", W - P * 2), P, 286);
+  g.font = `700 92px ${disp}`; g.fillStyle = INK; g.fillText(fit(g, f.title, W - P * 2), P, 232 + T);
+  g.font = `500 34px ${body}`; g.fillStyle = DIM; g.fillText(fit(g, [f.plan, f.week].filter(Boolean).join(" · ") || "Logged in Spotter", W - P * 2), P, 286 + T);
 
   // Stats row
   const lift = f.domain === "strength" && f.sets > 0;
   const stats = lift
     ? [[String(f.sets), "sets"], [f.volume >= 10000 ? (f.volume / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(f.volume), unit() + " lifted"], [f.minutes ? String(f.minutes) : "–", "minutes"]]
     : [[f.minutes ? String(f.minutes) : "–", "minutes"]].concat(f.distance ? [[(f.distance / (S.me.units === "kg" ? 1000 : 1609.34)).toFixed(1), S.me.units === "kg" ? "km" : "miles"]] : []);
-  const winTxt = f.bests || f.beat, showN = photo ? Math.min(2, f.lifts.length) : 0;
+  const winTxt = f.bests || f.beat, showN = photo ? Math.min(shape === "post" ? 2 : 5, f.lifts.length) : 0;
   g.font = `500 40px ${body}`;
   const noteLines = f.note ? wrap(g, `“${f.note}”`, W - P * 2, 3) : [], noteH = noteLines.length ? noteLines.length * 54 + 44 : 0;
-  const gap = 24, bw = (W - P * 2 - gap * (stats.length - 1)) / stats.length, sy = photo ? H - 130 - 190 - (winTxt ? 100 : 16) - (lift ? showN * 78 : 0) : 340 + noteH;
+  const gap = 24, bw = (W - P * 2 - gap * (stats.length - 1)) / stats.length, sy = photo ? H - SP.foot - 60 - 190 - (winTxt ? 100 : 16) - (lift ? showN * 78 : 0) : 340 + T + noteH;
   // Your note: under the title, or just above the numbers when there is a photo
-  noteLines.forEach((ln, i) => { g.font = `500 40px ${body}`; g.fillStyle = INK; g.fillText(ln, P, (photo ? sy - noteH + 6 : 352) + 40 + i * 54); });
+  noteLines.forEach((ln, i) => { g.font = `500 40px ${body}`; g.fillStyle = INK; g.fillText(ln, P, (photo ? sy - noteH + 6 : 352 + T) + 40 + i * 54); });
   stats.forEach(([n, l], i) => {
     const x = P + i * (bw + gap);
     g.fillStyle = photo ? "rgba(8,19,34,.62)" : "rgba(255,255,255,.08)"; rr(g, x, sy, bw, 190, 32); g.fill();
@@ -110,31 +113,33 @@ export function drawCard(f, photo) {
     y += 84;
   }
 
-  // Lifts
+  // Lifts: every one of them. Rows tighten to fit; only a very long session ends in "+ more".
   if (lift) {
-    const room = H - 150 - y, rowH = 78, max = Math.max(1, Math.min(f.lifts.length, Math.floor(room / rowH)));
-    // With a photo there is room for two lifts: personal bests first, then the ones that beat last time.
-    const show = photo ? f.lifts.slice().sort((a, b) => (b.best - a.best) || (b.beat - a.beat)).slice(0, showN) : f.lifts.length > max ? f.lifts.slice(0, max - 1) : f.lifts;
+    const room = H - SP.bottom - y, n = f.lifts.length, MIN = 52;
+    let show = photo ? f.lifts.slice().sort((a, b) => (b.best - a.best) || (b.beat - a.beat)).slice(0, showN) : f.lifts;
+    if (!photo && n * MIN > room) show = f.lifts.slice(0, Math.max(1, Math.floor(room / MIN) - 1));
+    const rowH = photo ? 78 : Math.max(MIN, Math.min(shape === "post" ? 78 : 100, Math.floor(room / (show.length + (show.length < n ? 1 : 0))))), k = rowH / 78;
+    y += Math.round(Math.max(0, rowH - 78) * 0.6);
     show.forEach((l) => {
       const set = (l.top.weight ? `${fmtW(l.top.weight)} × ` : "") + l.top.reps, right = `${l.n} set${l.n === 1 ? "" : "s"} · best ${set}`;
-      g.font = `500 32px ${body}`; g.fillStyle = l.best ? GOLD : DIM; g.textAlign = "right"; g.fillText(right, W - P, y); const rw = g.measureText(right).width; g.textAlign = "left";
-      let x = P; if (l.best) { trophy(g, P, y - 34, 40, GOLD); x += 54; }
-      g.font = `600 38px ${body}`; g.fillStyle = INK; g.fillText(fit(g, l.name, W - P - x - rw - 30), x, y);
-      g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(P, y + 24, W - P * 2, 2);
+      g.font = `500 ${Math.round(32 * Math.max(k, 0.8))}px ${body}`; g.fillStyle = l.best ? GOLD : DIM; g.textAlign = "right"; g.fillText(right, W - P, y); const rw = g.measureText(right).width; g.textAlign = "left";
+      let x = P; if (l.best) { trophy(g, P, y - 34 * k, 40 * k, GOLD); x += 54 * k; }
+      g.font = `600 ${Math.round(38 * Math.max(k, 0.8))}px ${body}`; g.fillStyle = INK; g.fillText(fit(g, l.name, W - P - x - rw - 30), x, y);
+      g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(P, y + Math.round(24 * k), W - P * 2, 2);
       y += rowH;
     });
-    if (!photo && show.length < f.lifts.length) { g.font = `500 32px ${body}`; g.fillStyle = DIM; g.fillText(`+ ${f.lifts.length - show.length} more lifts`, P, y); y += rowH; }
+    if (!photo && show.length < n) { g.font = `500 30px ${body}`; g.fillStyle = DIM; g.fillText(`+ ${n - show.length} more lifts`, P, y); y += rowH; }
   }
 
   // Footer
-  g.font = `500 28px ${body}`; g.fillStyle = "rgba(255,255,255,.5)"; g.fillText("Logged with Spotter", P, H - 70);
+  g.font = `500 28px ${body}`; g.fillStyle = "rgba(255,255,255,.5)"; g.fillText("Logged with Spotter", P, H - SP.foot);
   return c;
 }
 
 function paint() {
   const a = S.activities.find((x) => x.id === SH.id); if (!a) return null;
   const f = shareFacts(a); if (SH.note != null) f.note = SH.note.trim();
-  const c = drawCard(f, SH.photo);
+  const c = drawCard(f, SH.photo, SH.shape);
   if (SH.url) URL.revokeObjectURL(SH.url);
   SH.blob = null; SH.url = null;
   c.toBlob((b) => { SH.blob = b; if (b) SH.url = URL.createObjectURL(b); }, "image/jpeg", 0.92);
@@ -145,6 +150,7 @@ function openShare(a) {
   const { f, src } = paint();
   const canShare = typeof navigator.share === "function" && typeof navigator.canShare === "function";
   sheet("Share your workout", `<img id="shareimg" class="shareimg" alt="${esc(f.title)}: ${f.sets} sets${f.bests ? `, ${f.bests} personal bests` : ""}" src="${src}">
+    <div class="seg" style="margin-bottom:10px"><button type="button" data-act="shareShape" data-v="story" class="${SH.shape === "story" ? "on" : ""}">Tall, fills the screen</button><button type="button" data-act="shareShape" data-v="post" class="${SH.shape === "post" ? "on" : ""}">Post, 4:5</button></div>
     <div class="flex" style="justify-content:center"><label class="tp-btn tp-ghost tp-sm">${icon("camera")} Take a photo<input type="file" id="sharecam" accept="image/*" capture="environment" hidden></label>
     <label class="tp-btn tp-ghost tp-sm">${icon("plus")} Pick a photo<input type="file" id="sharefile" accept="image/*" hidden></label>${SH.photo ? `<button type="button" class="tp-btn tp-ghost tp-sm" data-act="sharePhotoDrop">Remove photo</button>` : ""}</div>
     <label class="tp-label" for="sharenote">Note on the picture</label><textarea id="sharenote" class="tp-input" rows="2" maxlength="${NOTE_MAX}" placeholder="Say something about this workout">${esc(SH.note != null ? SH.note : f.note)}</textarea>
@@ -167,6 +173,7 @@ document.addEventListener("input", (e) => {
   SH.note = e.target.value.slice(0, NOTE_MAX);
   clearTimeout(SH.t); SH.t = setTimeout(() => { const r = paint(), im = document.getElementById("shareimg"); if (r && im) im.src = r.src; }, 250);
 });
+ACT.shareShape = (d) => { SH.shape = d.v === "post" ? "post" : "story"; const a = S.activities.find((x) => x.id === SH.id); if (a) openShare(a); };
 ACT.sharePhotoDrop = () => { SH.photo = null; const a = S.activities.find((x) => x.id === SH.id); if (a) openShare(a); };
 const fileName = () => { const a = S.activities.find((x) => x.id === SH.id); return `spotter-${(a?.title || "workout").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${String(a?.started_at || "").slice(0, 10)}.jpg`; };
 ACT.shareOpen = (d) => { const a = S.activities.find((x) => x.id === d.id); if (a && a.ended_at) { if (SH.id !== a.id) { SH.photo = null; SH.note = null; } openShare(a); } };
