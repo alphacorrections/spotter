@@ -744,6 +744,13 @@ try {
       const easy = "Make it an easy week.\n\n```spotter-action\n" + JSON.stringify({ type: "plan_change", summary: "Easy week, fresh start Sunday", changes: [
         { op: "easy_week", until: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), resume_week: 1 }, { op: "no_go", exercise: "Barbell_Curl", reason: "bicep pain" }, { op: "place", week: 1, session: "upper_1" }, { op: "easy_week", until: "2001-01-01" }, { op: "place", week: 2.5, session: "upper_1" }, { op: "easy_week", until: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), resume_week: 1.5 }] }) + "\n```";
       if (/deload/i.test(last)) return route.fulfill({ json: { ok: true, left: 18, text: easy } });
+      const newDay = "Here is a light day.\n\n```spotter-action\n" + JSON.stringify({ type: "plan_change", summary: "Cardio and abs day", changes: [
+        { op: "add_day", title: "Cardio and abs", note: "Easy pace. You should be able to talk.", weekday: "sun", exercises: [{ exercise: "Walking_Treadmill", sets: 1, reps: [300, 300], seconds: true }, { exercise: "Dead_Bug", sets: 3, reps: [8, 12] }, { exercise: "Plank", sets: 3, reps: [30, 45] }] },
+        { op: "add_day", title: "Bad day", exercises: [{ exercise: "Not_A_Lift" }] }, { op: "rename_day", session: "upper_1", title: "Upper one" }, { op: "role", slot: "upper_1.curl", role: "primary" },
+        { op: "move", slot: "upper_1.curl", position: 1 }, { op: "move", slot: "upper_1.curl", position: 99 }, { op: "rest_time", mode: "short" }, { op: "remove_day", session: "nope" }] }) + "\n```";
+      if (/take out/i.test(last)) { const key = (body.context.plan.sessions.find((x) => x.title === "Cardio and abs") || {}).key;
+        return route.fulfill({ json: { ok: true, left: 16, text: "Done.\n\n```spotter-action\n" + JSON.stringify({ type: "plan_change", summary: "Back to a rest day", changes: [{ op: "remove_day", session: key }] }) + "\n```" } }); }
+      if (/cardio/i.test(last)) return route.fulfill({ json: { ok: true, left: 17, text: newDay } });
       return route.fulfill({ json: { ok: true, left: 19, text: /eating/i.test(last) ? eat : /sore/i.test(last) ? plan : "Your bench is moving. **Keep going.**" } });
     });
     // Oura sleep that is down, plus two rough sessions: the app itself calls for an easy week, citing sleep.
@@ -787,6 +794,31 @@ try {
     check(/already running/.test(await k.locator(".askcard").last().innerText()) && JSON.stringify(asked.context).includes('"easyWeek"'), "Coach knows an easy week is running, and a second one is refused");
     await k.goto(APP + "#today"); await act(k, "easyEnd");
     await setState(k, (st) => { st.me.no_go = st.me.no_go.filter((n) => n.exercise_id !== "Barbell_Curl"); });
+    { // Coach can build a whole new day on a rest day, and rearrange what's there
+      const b0 = (await state(k)).blocks.find((b) => b.status === "active"), rot0 = b0.plan.rotation.map((e) => e.session || "rest"), nS = b0.plan.sessions.length;
+      await k.goto(APP + "#ask"); await k.locator("#askbox").waitFor(); await k.fill("#askbox", "Build me a light cardio beginner ab workout in place of one of my rest days"); await act(k, "askSend"); await see(k, "Cardio and abs day");
+      const card = await k.locator(".askcard").last().innerText();
+      check(/New day on Sunday, in place of a rest day: Cardio and abs/.test(card) && /not in the library/.test(card) && /not a spot in that day/.test(card) && /that day is not in your plan/.test(card) && /Apply 5 changes/.test(card), "Coach can propose a new day on a rest day, and bad parts are refused", card.replace(/\n/g, " ").slice(0, 400));
+      check(Array.isArray(asked.context.plan.weekLayout) && asked.context.plan.weekLayout.some((x) => /rest/.test(x)) && asked.context.cardio.includes("Walking_Treadmill") && !JSON.stringify(asked.context).match(/readiness|sleep_score|hrv/i), "Coach is told which days are rest days and which cardio it can use, and still no wearable data");
+      await k.locator('[data-act="askApply"]').last().click(); await k.waitForTimeout(300);
+      const s1 = await state(k), b1 = s1.blocks.find((b) => b.status === "active"), nd = b1.plan.sessions.find((x) => x.title === "Cardio and abs"), ri = b1.plan.rotation.findIndex((e) => e.session === (nd && nd.key));
+      check(nd && b1.plan.sessions.length === nS + 1 && ri >= 0 && rot0[ri] === "rest" && b1.plan.rotation.length === rot0.length && b1.plan.rotation[ri].suggested_weekday === "sun" && b1.position === b0.position && b1.plan.days_per_week === rot0.filter((x) => x !== "rest").length + 1,
+        "Apply puts the new day where a rest day was and leaves your place alone", JSON.stringify(b1.plan.rotation.map((e) => e.session || "rest")));
+      check(nd.slots.length === 3 && nd.slots[0].measure === "seconds" && nd.slots[0].reps.base[0] === 300 && nd.slots[0].sets === 1 && nd.slots[0].load === "bodyweight" && nd.slots[2].measure === "seconds" && /talk/.test(nd.subtitle), "timed cardio and holds are counted in seconds");
+      const u1 = b1.plan.sessions.find((x) => x.key === "upper_1");
+      check(u1.title === "Upper one" && u1.slots[0].key === "upper_1.curl" && u1.slots[0].role === "primary" && s1.me.settings.rest === "short", "Coach can also rename a day, reorder a lift, change its role and set the rest timer");
+      // The new day runs like any other
+      await setState(k, (st, i) => { const b = st.blocks.find((x) => x.status === "active"); b._p = b.position; b.position = Math.floor(b.position / b.plan.rotation.length) * b.plan.rotation.length + i; }, ri);
+      await k.goto(APP + "#today"); await see(k, "Cardio and abs"); await k.locator('[data-act="start"], [data-act="startNext"]').first().click(); await k.locator("#lift0").waitFor();
+      check(/1 × 300–300 sec/.test(await k.locator("#lift0").innerText()) && (await k.locator('#lift0 input[data-f="weight"]').count()) === 0, "and the walk shows as one timed set with no weight box", (await k.locator("#lift0").innerText()).slice(0, 80));
+      await k.goto(APP + "#today"); await act(k, "cancelAsk"); await act(k, "discard");
+      // Removing it turns the day back into a rest day
+      await k.goto(APP + "#ask"); await k.locator("#askbox").waitFor(); await k.fill("#askbox", "take out that extra day"); await act(k, "askSend"); await see(k, "Back to a rest day");
+      await k.locator('[data-act="askApply"]').last().click(); await k.waitForTimeout(300);
+      const b2 = (await state(k)).blocks.find((b) => b.status === "active");
+      check(b2.plan.sessions.length === nS && b2.plan.rotation[ri].rest === true && b2.plan.rotation[ri].suggested_weekday === "sun" && b2.plan.rotation.map((e) => e.session || "rest").join() === rot0.join(), "Coach can remove a day, which becomes a rest day again");
+      await setState(k, (st, key) => { st.x = null; const b = st.blocks.find((x) => x.status === "active"); b.position = b._p; delete b._p; st.me.settings.rest = "standard"; const u = b.plan.sessions.find((x) => x.key === "upper_1"); u.title = "Upper 1"; }, nd.key);
+    }
     // The chat belongs to the account: another account on this phone starts with an empty thread.
     await setState(k, (st) => { st.owner_real = st.owner; st.owner = "00000000-0000-0000-0000-000000000abc"; });
     await k.goto(APP + "#ask"); await see(k, "Try one");

@@ -2,7 +2,7 @@
 // that lets you change anything about a plan once it is yours.
 import { S, touch, save, uid, ex, allExercises, templates, template, activeBlock, openSession, nice, gear , ymd, touchMe } from "./store.js";
 import { ACT, CHG, VIEWS, R, go, render, top, backTop, sect, row, note, icon, esc, pill, sheet, closeSheet, toast, chips, field, val } from "./ui.js";
-import { startBlock, endBlock, resumeBlock, pos, phaseForWeek, nextSession, SIZES, sizeName, hasSizes, sizePlan, sizeFacts, resizeBlock, isCustom, ensureSize, isNoGo, reorderDays, sessionOf, setPlace , easyWeek, startEasyWeek, endEasyWeek , STYLES, hasStyles, styleOf, setStyle } from "./train.js";
+import { startBlock, endBlock, resumeBlock, pos, phaseForWeek, nextSession, SIZES, sizeName, hasSizes, sizePlan, sizeFacts, resizeBlock, isCustom, ensureSize, isNoGo, reorderDays, sessionOf, setPlace , easyWeek, startEasyWeek, endEasyWeek , STYLES, hasStyles, styleOf, setStyle , REST_MODES } from "./train.js";
 import { FOCUS, TECH, EQUIPMENT } from "./words.js";
 import { openPicker } from "./v-log.js";
 import { currentTarget } from "./v-coach.js";
@@ -295,6 +295,20 @@ ACT.edAddPick = (d) => {
 // ---- Changes proposed by Ask Coach. Checked against the plan and the library, shown to you, and only then applied.
 const SIZE_OK = (b) => { const t = template(b.program_slug); return t && hasSizes(t) ? t : null; };
 /** One line per proposed change: what it would do, and whether it can be done. */
+const DAYNAME = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+/** The rest day a new day would take: the one on the weekday asked for, or else the first. -1 when there is none. */
+const restFor = (b, weekday) => { const r = b.plan.rotation, i = r.findIndex((e) => e.rest && e.suggested_weekday === weekday); return i >= 0 ? i : r.findIndex((e) => e.rest); };
+/** One lift in a day, from what Coach asked for. Timed work (a plank, five easy minutes on a bike) is counted in seconds. */
+function coachSlot(b, key, l, n) {
+  const e = ex(l.exercise), secs = !!l.seconds || e.measure === "seconds", ok = Array.isArray(l.reps) && l.reps.length === 2 && l.reps.every((x) => Number.isFinite(+x) && +x >= 1 && +x <= (secs ? 1800 : 300)) && +l.reps[0] <= +l.reps[1];
+  const r = ok ? [+l.reps[0], +l.reps[1]] : secs ? [30, 60] : [8, 12];
+  const slot = { key: `${key}.x${uid().slice(0, 6)}`, role: n < 2 && !secs && l.role !== "accessory" ? "primary" : "accessory", exercise: l.exercise, reps: Object.fromEntries(b.plan.phases.map((p) => [p.key, r])) };
+  if (Number.isInteger(+l.sets) && +l.sets >= 1 && +l.sets <= 8) slot.sets = +l.sets;
+  applyLoad(slot, l.exercise);
+  if (secs) { slot.measure = "seconds"; slot.load = "bodyweight"; delete slot.increment; }
+  if (e.muscles && e.muscles[0]) slot.swap_tags = [e.muscles[0]];
+  return slot;
+}
 export function describeChanges(b, changes) {
   const known = new Set(allExercises().map((e) => e.id)), out = [];
   const range = (r) => Array.isArray(r) && r.length === 2 && r.every((n) => Number.isFinite(+n) && +n >= 1 && +n <= 300) && +r[0] <= +r[1];
@@ -317,6 +331,17 @@ export function describeChanges(b, changes) {
       const ri = b.plan.rotation.findIndex((e) => e.session === c.session), ses = ri >= 0 ? b.plan.sessions.find((x) => x.key === c.session) : null;
       text = `Set your place to week ${c.week}, ${ses ? ses.title : c.session} up next`; problem = !ses ? "that day is not in your plan" : !(Number.isInteger(+c.week) && +c.week >= 1 && +c.week <= b.plan.weeks) ? "not a week in this plan" : "";
     }
+    else if (c.op === "add_day") {
+      const lines = Array.isArray(c.exercises) ? c.exercises.slice(0, 10) : [], ri = restFor(b, c.weekday), bad = lines.find((l) => !l || !known.has(l.exercise)), no = lines.find((l) => l && isNoGo(l.exercise));
+      const day = ri >= 0 ? DAYNAME[b.plan.rotation[ri].suggested_weekday] || `day ${ri + 1}` : "";
+      text = `New day${day ? " on " + day : ""}, in place of a rest day: ${String(c.title || "New day").slice(0, 40)}${lines.length && !bad ? " (" + lines.map((l) => name(l.exercise)).join(", ") + ")" : ""}`;
+      problem = !lines.length ? "it has no lifts" : bad ? "one of its lifts is not in the library" : no ? `${name(no.exercise)} is on your no-go list` : ri < 0 ? "there is no rest day to put it on" : new Set(lines.map((l) => l.exercise)).size !== lines.length ? "a lift is listed twice" : "";
+    }
+    else if (c.op === "remove_day") { text = `Remove ${s ? s.title : c.session}. It becomes a rest day.`; problem = !s ? "that day is not in your plan" : b.plan.sessions.length <= 1 ? "a plan needs at least one day" : S.activities.some((a) => a.open && a.block_id === b.id && a.session_key === s.key) ? "you have that session open" : ""; }
+    else if (c.op === "rename_day") { const t = String(c.title || "").trim().slice(0, 40); text = `Rename ${s ? s.title : c.session} to ${t || "?"}`; problem = !s ? "that day is not in your plan" : !t ? "no name given" : ""; }
+    else if (c.op === "role") { text = `${at}: make ${f ? name(f.slot.exercise) : c.slot} ${c.role === "primary" ? "a main lift" : "an accessory"}`; problem = !f ? "that lift is not in your plan" : !["primary", "accessory"].includes(c.role) ? "not a role" : f.slot.role === c.role ? "already is" : ""; }
+    else if (c.op === "move") { const to = +c.position; text = `${at}: move ${f ? name(f.slot.exercise) : c.slot} to spot ${to}`; problem = !f ? "that lift is not in your plan" : !(Number.isInteger(to) && to >= 1 && to <= f.s.slots.length) ? "not a spot in that day" : to === f.i + 1 ? "already there" : ""; }
+    else if (c.op === "rest_time") { const nm = (REST_MODES.find((x) => x[0] === c.mode) || [])[1]; text = `Set rest between sets to ${nm || "?"}`; problem = !nm ? "not an option" : (S.me.settings.rest || "standard") === c.mode ? "already set" : ""; }
     else if (c.op === "no_go") { text = `Add ${name(c.exercise)} to your no-go list`; problem = !known.has(c.exercise) ? "not a lift in the library" : isNoGo(c.exercise) ? "already on it" : ""; }
     else { text = "A change the app does not know how to make"; problem = "skipped"; }
     out.push({ ok: !problem, text, problem, why, c });
@@ -335,7 +360,9 @@ export function applyPlanChanges(b, changes) {
       const s = b.plan.sessions.find((x) => x.key === c.session), secs = ex(c.exercise).measure === "seconds", r = Array.isArray(c.reps) && c.reps.length === 2 ? [+c.reps[0], +c.reps[1]] : secs ? [30, 60] : [8, 12];
       const slot = { key: `${s.key}.x${uid().slice(0, 6)}`, role: "accessory", exercise: c.exercise, reps: Object.fromEntries(b.plan.phases.map((p) => [p.key, r])) };
       if (c.sets) slot.sets = +c.sets;
-      applyLoad(slot, c.exercise); s.slots.push(slot);
+      applyLoad(slot, c.exercise);
+      if (c.seconds) { slot.measure = "seconds"; slot.load = "bodyweight"; delete slot.increment; }
+      s.slots.push(slot);
     }
     else if (c.op === "sets") f.slot.sets = +c.sets;
     else if (c.op === "reps") { for (const k of Object.keys(f.slot.reps)) if (Array.isArray(f.slot.reps[k])) f.slot.reps[k] = [+c.reps[0], +c.reps[1]]; }
@@ -343,6 +370,22 @@ export function applyPlanChanges(b, changes) {
     else if (c.op === "style") setStyle(b, c.style);
     else if (c.op === "easy_week") startEasyWeek(b, String(c.until), { week: +c.resume_week || Math.min(pos(b).week, b.plan.weeks) });
     else if (c.op === "place") setPlace(b, +c.week, b.plan.rotation.findIndex((e) => e.session === c.session));
+    else if (c.op === "add_day") {
+      const ri = restFor(b, c.weekday), key = "day_" + uid().slice(0, 6), wd = b.plan.rotation[ri].suggested_weekday;
+      b.plan.sessions.push({ key, title: String(c.title || "New day").trim().slice(0, 40) || "New day", subtitle: String(c.note || "").trim().slice(0, 80) || "Added with Coach", slots: c.exercises.slice(0, 10).map((l, i) => coachSlot(b, key, l, i)) });
+      b.plan.rotation[ri] = Object.assign({ session: key }, wd ? { suggested_weekday: wd } : {});
+      b.plan.days_per_week = b.plan.rotation.filter((e) => e.session).length;
+    }
+    else if (c.op === "remove_day") {
+      const ri = b.plan.rotation.findIndex((e) => e.session === c.session), wd = ri >= 0 ? b.plan.rotation[ri].suggested_weekday : null;
+      if (ri >= 0) b.plan.rotation[ri] = Object.assign({ rest: true, suggest: ["walking", "mobility"] }, wd ? { suggested_weekday: wd } : {});
+      b.plan.sessions = b.plan.sessions.filter((x) => x.key !== c.session);
+      b.plan.days_per_week = b.plan.rotation.filter((e) => e.session).length;
+    }
+    else if (c.op === "rename_day") b.plan.sessions.find((x) => x.key === c.session).title = String(c.title).trim().slice(0, 40);
+    else if (c.op === "role") f.slot.role = c.role;
+    else if (c.op === "move") { const [sl] = f.s.slots.splice(f.i, 1); f.s.slots.splice(+c.position - 1, 0, sl); }
+    else if (c.op === "rest_time") { S.me.settings.rest = c.mode; touchMe(); }
     else if (c.op === "no_go") { S.me.no_go.push({ exercise_id: c.exercise, reason: String(c.reason || "pain").slice(0, 40), since: ymd() }); touchMe(); }
     n++;
   }

@@ -21,8 +21,8 @@ try { localStorage.removeItem("spotter.ask"); } catch (e) { /* the old, shared k
 const keep = () => { try { localStorage.setItem(A.key || curKey(), JSON.stringify(A.msgs.slice(-30))); } catch (e) { /* storage is a convenience here */ } };
 const fn = (body) => CLOUD.api("POST", "/functions/v1/coach", body);
 
-const STARTERS = ["How is my training going?", "Which lift should I focus on this week?", "My shoulder is sore. Rework my next upper day.", "Make this week an easy week and start fresh on Sunday.", "Make my next session fit in 45 minutes.", "Write me a day of eating with no fish.", "Should I take an easy week?"];
-const wantsPlan = (t) => /swap|chang|replac|\badd\b|remov|rework|custom|short|long|plan|workout|session|sore|hurt|pain|injur|minutes|equipment|substitut|instead|lift|deload|easy week|restart|reset|week|phase|heavy|straight|finisher/i.test(t);
+const STARTERS = ["How is my training going?", "Which lift should I focus on this week?", "My shoulder is sore. Rework my next upper day.", "Add a light cardio and abs day on one of my rest days.", "Make this week an easy week and start fresh on Sunday.", "Make my next session fit in 45 minutes.", "Write me a day of eating with no fish.", "Should I take an easy week?"];
+const wantsPlan = (t) => /swap|chang|replac|\badd\b|remov|rework|custom|short|long|plan|workout|session|sore|hurt|pain|injur|minutes|equipment|substitut|instead|lift|deload|easy week|restart|reset|week|phase|heavy|straight|finisher|day|cardio|abs?\b|core|build|rest|order|move|rename/i.test(t);
 
 /** What Coach gets to see. Small on purpose: the plan, the last sessions, the targets. */
 function context(question) {
@@ -35,6 +35,7 @@ function context(question) {
     c.today = new Date().toDateString();
     if (ew) c.easyWeek = { until: ew.to, thenWeek: ew.resume.week };
     c.plan = { title: b.title, week: wk, weeks: b.plan.weeks, phase: ph.name, style: hasStyles(b.plan) ? styleOf(b.plan) : null, size: b.plan.size ? sizeName(b.plan.size) : null, sizes: !!(template(b.program_slug) && hasSizes(template(b.program_slug))), upNext: nx?.session?.key || nx?.key || null,
+      weekLayout: b.plan.rotation.map((e) => `${e.suggested_weekday || "?"}: ${e.rest ? "rest" : e.session}`),
       sessions: b.plan.sessions.map((s) => ({ key: s.key, title: s.title, slots: s.slots.map((x) => { const r = x.reps[ph.key] ?? Object.values(x.reps)[0]; return { slot: x.key, exercise: x.exercise, sets: x.sets ?? b.plan.roles?.[x.role]?.sets ?? 3, reps: Array.isArray(r) ? r : String(r) }; }) })) };
   }
   c.recent = finished("strength").slice(-8).map((a) => {
@@ -54,6 +55,9 @@ function context(question) {
     const have = gear(), fits = (e) => e.equipment === "none" || e.equipment === "other" || !have || have.includes(e.equipment), lib = {};
     for (const e of allExercises()) { if (e.domain !== "strength" || isNoGo(e.id) || !fits(e)) continue; (lib[(e.muscles || [])[0] || "other"] ||= []).push(e.id); }
     c.library = lib;
+    // Cardio machines and moves, for timed work (count them in seconds, with "seconds": true).
+    c.cardio = allExercises().filter((e) => e.domain === "cardio" && fits(e)).map((e) => e.id);
+    c.me.rest = S.me.settings.rest || "standard";
   }
   return c;
 }
