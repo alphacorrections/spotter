@@ -92,7 +92,7 @@ ACT.impRead = async () => {
 };
 
 // ---------------------------------------------------------------- turning Coach's reading into a plan
-const int = (v, lo, hi, d) => { const n = Math.round(+v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+const int = (v, lo, hi, d) => { if (v == null || v === "") return d; const n = Math.round(+v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const str = (v, n) => (v == null ? "" : String(v)).replace(/\s+/g, " ").trim().slice(0, n);
 /** Trust nothing from the server's reply: clamp every number, check every id against the library. */
 export function clean(r) {

@@ -453,6 +453,36 @@ try {
   await j.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await j.waitForTimeout(1200);
   check((await state(j)).activities.length === 1, "and does not come back on the next sync");
 
+  // ---- A plan you run with a group must not jam your sync when its group link goes away
+  {
+    const jb = () => state(j).then((st) => st.blocks.find((b) => b.status === "active"));
+    const session = async () => { await j.goto(APP + "#today"); await j.locator('[data-act="start"], [data-act="startNext"]').first().click(); await j.locator("#lift0").waitFor(); const w = j.locator("#lift0 input[data-f=weight]").first(); await w.fill("40"); await w.blur(); await act(j, "logSet", '[data-i="0"]'); await act(j, "finishAsk"); await act(j, "finishDo"); await tap(j, "#sheet [data-close]"); };
+    const synced = () => j.waitForFunction(() => { const st = JSON.parse(localStorage.getItem("spotter.v1")); return st.activities.every((x) => !x._d) && st.blocks.every((b) => !b._d && !b._err); }, null, { timeout: 15000 });
+    check(!!(await jb()).group_block_id, "(setup) Jake is running the group's plan");
+    // 1. The author removes the shared plan while Jake has an unsent session on his phone
+    await j.context().setOffline(true); await session();
+    await tap(k, '[data-nav="friends"]'); await act(k, "frReload"); await act(k, "grPlans"); await act(k, "gbDropAsk"); await tap(k, '#sheet [data-act="gbDropDo"]');
+    await k.waitForFunction(() => /Nothing shared yet/.test(document.querySelector("#app").innerText));
+    const a0 = n("select count(*) from activities");
+    await j.context().setOffline(false); await j.evaluate(() => window.dispatchEvent(new Event("online"))); await synced();
+    const b1 = await jb();
+    check(n("select count(*) from activities") === a0 + 1 && b1.group_block_id === null && n(`select count(*) from blocks where id='${b1.id}' and group_block_id is null and position=${b1.position}`) === 1,
+      "when a shared plan is removed, the people running it keep syncing: the session uploads and the plan just loses its link");
+    // 2. Leaving a group while running one of its plans
+    await act(k, "gbShareAsk"); await k.fill("#gbtitle", "Round two"); await act(k, "gbShareDo"); await see(k, "Round two"); await act(k, "grFeed");
+    await tap(j, '[data-nav="friends"]'); await act(j, "frReload"); await act(j, "grPlans"); await see(j, "Round two"); await act(j, "gbJoin"); await tap(j, '#sheet [data-act="gbJoinDo"][data-w="1"]'); await see(j, "Up next");
+    check(!!(await jb()).group_block_id, "(setup) Jake joined the new shared plan");
+    await tap(j, '[data-nav="friends"]'); await act(j, "grLeaveAsk"); await tap(j, '#sheet [data-act="grLeaveDo"]');
+    await j.waitForFunction(() => JSON.parse(localStorage.getItem("spotter.v1")).blocks.every((b) => !b.group_block_id));
+    const had = (await state(j)).activities.length;
+    await session(); await j.waitForFunction((x) => JSON.parse(localStorage.getItem("spotter.v1")).activities.length > x, had); await j.waitForTimeout(300); await synced();
+    const b2 = await jb();
+    check(b2.group_block_id === null && n(`select count(*) from blocks where id='${b2.id}' and group_block_id is null and position=${b2.position}`) === 1 && n("select count(*) from activities") === a0 + 2,
+      "leaving a group unlinks the plans you ran with it, and your sessions keep syncing", JSON.stringify([b2.group_block_id, b2.position, sql(`select group_block_id, position from blocks where id='${b2.id}'`), n("select count(*) from activities") - a0]));
+    // Back in, for the tests that follow
+    await tap(j, '[data-nav="friends"]'); await act(j, "grJoin"); await j.fill("#grcode", code); await act(j, "grJoinDo"); await see(j, "Saturday Lifters");
+  }
+
   // Remote update, the way Tally does it
   fs.writeFileSync(path.join(app.dir, "version.json"), JSON.stringify({ version: "2099.1.1.1", note: "New things inside" }));
   await k.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -694,8 +724,8 @@ try {
     await k.route("**/functions/v1/coach", async (route) => {
       const body = JSON.parse(route.request().postData() || "{}");
       if (body.action === "status") return route.fulfill({ json: { ok: true, allowed: true, ready: true, left: 20, cap: 20 } });
-      if (body.action === "import") { imported = body; return route.fulfill({ json: { ok: true, left: 17, routine: { title: "Garage PPL", focus: "hypertrophy", weeks: 99, days: [
-        { title: "Push", weekday: null, exercises: [{ name: "Flat bench", exercise: "Barbell_Bench_Press_-_Medium_Grip", sets: 4, reps: [6, 8], region: "upper", note: "pause on the chest" }, { name: "Incline DB", exercise: "Incline_Dumbbell_Press", sets: 3, reps: [10, 10], superset: "A" }, { name: "Cable pushdown", exercise: "Triceps_Pushdown", sets: 3, reps: [12, 15], superset: "A" }, { name: "Not real", exercise: "Made_Up_Lift_Id", sets: 99, reps: ["x"] }] },
+      if (body.action === "import") { imported = body; return route.fulfill({ json: { ok: true, left: 17, routine: { title: "Garage PPL", focus: "hypertrophy", weeks: null, days: [
+        { title: "Push", weekday: null, exercises: [{ name: "Flat bench", exercise: "Barbell_Bench_Press_-_Medium_Grip", sets: 4, reps: [6, 8], region: "upper", note: "pause on the chest" }, { name: "Incline DB", exercise: "Incline_Dumbbell_Press", sets: 3, reps: [10, 10], superset: "A" }, { name: "Cable pushdown", exercise: "Triceps_Pushdown", sets: null, reps: [12, 15], superset: "A" }, { name: "Not real", exercise: "Made_Up_Lift_Id", sets: 99, reps: ["x"] }] },
         { title: "Legs", exercises: [{ name: "Belt squat", exercise: null, sets: 4, reps: [8, 12], region: "lower" }, { name: "Plank", exercise: "Plank", sets: 3, reps: [45, 60], seconds: true, bodyweight: true, region: "core" }] },
         { title: "Empty day", exercises: [] }], notes: "Day 3 had no lifts written." } } }); }
       asked = body;
@@ -705,7 +735,7 @@ try {
         { op: "add", session: "upper_2", exercise: "Reverse_Flyes", sets: 3, reps: [12, 15] }, { op: "sets", slot: "upper_2.fly", sets: 2 }, { op: "reps", slot: "upper_2.curl", reps: [12, 15] }, { op: "nuke", slot: "upper_2.curl" }] }) + "\n```";
       const eat = "A day with no fish.\n\n```spotter-action\n" + JSON.stringify({ type: "eat_day", title: "No-fish day", items: [{ slot: "Breakfast", name: "Greek yogurt bowl", portion: "1.5 cups yogurt, berries", kcal: 390, protein: 38 }, { slot: "Lunch", name: "Chicken and rice", portion: "6 oz chicken, 1 cup rice", kcal: 555, protein: 58 }, { slot: "Dinner", name: "Steak and potato", portion: "6 oz sirloin, 200 g potato", kcal: 560, protein: 53 }] }) + "\n```";
       const easy = "Make it an easy week.\n\n```spotter-action\n" + JSON.stringify({ type: "plan_change", summary: "Easy week, fresh start Sunday", changes: [
-        { op: "easy_week", until: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), resume_week: 1 }, { op: "no_go", exercise: "Barbell_Curl", reason: "bicep pain" }, { op: "place", week: 1, session: "upper_1" }, { op: "easy_week", until: "2001-01-01" }] }) + "\n```";
+        { op: "easy_week", until: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), resume_week: 1 }, { op: "no_go", exercise: "Barbell_Curl", reason: "bicep pain" }, { op: "place", week: 1, session: "upper_1" }, { op: "easy_week", until: "2001-01-01" }, { op: "place", week: 2.5, session: "upper_1" }, { op: "easy_week", until: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), resume_week: 1.5 }] }) + "\n```";
       if (/deload/i.test(last)) return route.fulfill({ json: { ok: true, left: 18, text: easy } });
       return route.fulfill({ json: { ok: true, left: 19, text: /eating/i.test(last) ? eat : /sore/i.test(last) ? plan : "Your bench is moving. **Keep going.**" } });
     });
@@ -741,11 +771,11 @@ try {
     check((await state(k)).me.settings.eat.custom.items.length === 3 && (await k.getByText("No-fish day").count()) >= 1, "a day of eating from Coach is saved and shows on the eating page");
     await k.goto(APP + "#ask"); await k.locator("#askbox").waitFor(); await k.fill("#askbox", "My bicep hurts, deload this week and restart Sunday."); await act(k, "askSend"); await see(k, "Easy week, fresh start");
     const ecard = await k.locator(".askcard").last().innerText();
-    check(/Easy week until/.test(ecard) && /no-go/.test(ecard) && /within the next two weeks/.test(ecard) && /Apply 3 changes/.test(ecard), "Coach can propose an easy week, a no-go lift and a new place, and a bad date is caught", ecard.replace(/\n/g, " ").slice(0, 300));
+    check(/Easy week until/.test(ecard) && /no-go/.test(ecard) && /within the next two weeks/.test(ecard) && (ecard.match(/not a week in this plan/g) || []).length === 2 && /Apply 3 changes/.test(ecard), "Coach can propose an easy week, a no-go lift and a new place, and a bad date is caught", ecard.replace(/\n/g, " ").slice(0, 300));
     await k.locator('[data-act="askApply"]').last().click(); await k.waitForTimeout(300);
     const ks = await state(k), kb = ks.blocks.find((b) => b.status === "active");
     check((kb.plan.deloads || []).some((w) => !w.ended && w.resume.week === 1) && ks.me.no_go.some((n) => n.exercise_id === "Barbell_Curl" && /bicep/.test(n.reason)) && kb.position === kb.plan.rotation.findIndex((e) => e.session === "upper_1"),
-      "Apply starts the easy week, adds the lift to the no-go list, and moves your place", JSON.stringify([kb.plan.deloads, kb.position]));
+      Number.isInteger(kb.position) && kb.plan.deloads.every((w) => Number.isInteger(w.resume.week)) && "Apply starts the easy week, adds the lift to the no-go list, and moves your place; half weeks from Coach are refused", JSON.stringify([kb.plan.deloads, kb.position]));
     await k.goto(APP + "#ask"); await k.fill("#askbox", "deload again"); await act(k, "askSend"); await k.waitForTimeout(500);
     check(/already running/.test(await k.locator(".askcard").last().innerText()) && JSON.stringify(asked.context).includes('"easyWeek"'), "Coach knows an easy week is running, and a second one is refused");
     await k.goto(APP + "#today"); await act(k, "easyEnd");
@@ -774,7 +804,7 @@ try {
       await tap(k, '#sheet [data-act="impStart"]'); await see(k, "Up next");
       const st = await state(k), nb = st.blocks.find((x) => x.status === "active"), pl = nb.plan, own = st.exercises.find((e) => e.name === "Belt squat");
       const push = pl.sessions[0], legs = pl.sessions[1];
-      check(nb.title === "Garage PPL" && pl.weeks === 16 && pl.days_per_week === 2 && pl.rotation.length === 7 && pl.rotation.filter((r) => r.session).length === 2 && st.programs.some((p) => p.title === "Garage PPL"), "Start builds a plan from it and saves it as yours", JSON.stringify(pl.rotation.map((r) => r.session || "-")));
+      check(nb.title === "Garage PPL" && pl.weeks === 8 && pl.sessions[0].slots[2].sets === 3 && pl.days_per_week === 2 && pl.rotation.length === 7 && pl.rotation.filter((r) => r.session).length === 2 && st.programs.some((p) => p.title === "Garage PPL"), "Start builds a plan from it and saves it as yours; a routine with no stated length runs 8 weeks, and missing sets become 3", JSON.stringify(pl.rotation.map((r) => r.session || "-")));
       check(push.slots.length === 4 && !/Made_Up/.test(push.slots[3].exercise) && push.slots[0].sets === 4 && push.slots[0].reps.base[0] === 6 && push.slots[0].note === "pause on the chest" && push.slots[1].superset === "A" && push.slots[2].superset === "A" && push.slots[0].increment === 5, "sets, reps, notes and supersets carry over");
       check(own && own.region === "lower" && legs.slots[0].exercise === own.id && legs.slots[0].increment && legs.slots[1].measure === "seconds" && legs.slots[1].load === "bodyweight", "a lift Spotter doesn't know becomes your own lift, and a timed hold stays timed");
       await act(k, "start"); await k.locator("#lift0").waitFor();

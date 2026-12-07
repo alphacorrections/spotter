@@ -152,7 +152,11 @@ ACT.grPrivacy = async (d) => {
   catch (e) { toast(e.message); }
 };
 ACT.grLeaveAsk = (d) => sheet("Leave this group?", `<p class="muted">You stop seeing their sessions and they stop seeing yours. Your own history is untouched. You can rejoin with the code.</p><div class="acts"><button class="tp-btn tp-ghost" data-close>Stay</button><button class="tp-btn tp-danger" data-act="grLeaveDo" data-id="${d.id}">Leave</button></div>`);
-ACT.grLeaveDo = async (d) => { try { await CLOUD.del("group_members", `group_id=eq.${d.id}&user_id=eq.${CLOUD.uid()}`); closeSheet(); G.cur = null; G.loaded = false; render(); } catch (e) { toast(e.message); } };
+ACT.grLeaveDo = async (d) => { try { await CLOUD.del("group_members", `group_id=eq.${d.id}&user_id=eq.${CLOUD.uid()}`);
+  // Plans you were running with this group stay yours; they just stop being linked to it.
+  const gone = new Set(G.gblocks.filter((x) => x.group_id === d.id).map((x) => x.id));
+  S.blocks.filter((b) => gone.has(b.group_block_id)).forEach((b) => { b.group_block_id = null; touch(b); }); save();
+  closeSheet(); G.cur = null; G.loaded = false; render(); } catch (e) { toast(e.message); } };
 
 ACT.react = async (d) => {
   const uid = CLOUD.uid(), had = G.reactions.find((r) => r.activity_id === d.id && r.group_id === G.cur && r.user_id === uid);

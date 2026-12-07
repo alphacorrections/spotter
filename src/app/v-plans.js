@@ -311,11 +311,11 @@ export function describeChanges(b, changes) {
     else if (c.op === "style") { const nm = (STYLES.find((x) => x[0] === c.style) || [])[1]; text = `Run the plan as: ${nm || "?"}`; problem = !hasStyles(b.plan) ? "this plan has one way to run" : !nm ? "not an option" : styleOf(b.plan) === c.style ? "already set" : ""; }
     else if (c.op === "easy_week") {
       const to = String(c.until || ""), w = +c.resume_week || Math.min(pos(b).week, b.plan.weeks), ok = /^\d{4}-\d\d-\d\d$/.test(to) && to >= ymd() && to <= ymd(new Date(Date.now() + 13 * 864e5));
-      text = `Easy week until ${ok ? nice(to) : to}, then start fresh at week ${w}`; problem = !ok ? "the end date must be within the next two weeks" : !(w >= 1 && w <= b.plan.weeks) ? "not a week in this plan" : easyWeek(b) ? "an easy week is already running" : "";
+      text = `Easy week until ${ok ? nice(to) : to}, then start fresh at week ${w}`; problem = !ok ? "the end date must be within the next two weeks" : !(Number.isInteger(w) && w >= 1 && w <= b.plan.weeks) ? "not a week in this plan" : easyWeek(b) ? "an easy week is already running" : "";
     }
     else if (c.op === "place") {
       const ri = b.plan.rotation.findIndex((e) => e.session === c.session), ses = ri >= 0 ? b.plan.sessions.find((x) => x.key === c.session) : null;
-      text = `Set your place to week ${c.week}, ${ses ? ses.title : c.session} up next`; problem = !ses ? "that day is not in your plan" : !(+c.week >= 1 && +c.week <= b.plan.weeks) ? "not a week in this plan" : "";
+      text = `Set your place to week ${c.week}, ${ses ? ses.title : c.session} up next`; problem = !ses ? "that day is not in your plan" : !(Number.isInteger(+c.week) && +c.week >= 1 && +c.week <= b.plan.weeks) ? "not a week in this plan" : "";
     }
     else if (c.op === "no_go") { text = `Add ${name(c.exercise)} to your no-go list`; problem = !known.has(c.exercise) ? "not a lift in the library" : isNoGo(c.exercise) ? "already on it" : ""; }
     else { text = "A change the app does not know how to make"; problem = "skipped"; }

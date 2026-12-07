@@ -116,9 +116,10 @@ async function importRoutine(sql: any, uid: string, day: string, p: any): Promis
   // deno-lint-ignore no-explicit-any
   let routine: any = null;
   try { routine = JSON.parse(m ? m[1] : out); } catch (_) { /* handled below */ }
-  if (!routine || typeof routine !== "object") { await refund(); return json({ ok: false, error: "Coach could not turn that into a routine. Try a clearer photo, or paste it as text." }); }
-  if (routine.error) { await refund(); return json({ ok: false, error: String(routine.error).slice(0, 200) }); }
-  if (!Array.isArray(routine.days) || !routine.days.length) { await refund(); return json({ ok: false, error: "No workout days were found in that." }); }
+  // From here Claude did answer, so the question counts even when the answer can't be used.
+  if (!routine || typeof routine !== "object") { return json({ ok: false, error: "Coach could not turn that into a routine. Try a clearer photo, or paste it as text." }); }
+  if (routine.error) { return json({ ok: false, error: String(routine.error).slice(0, 200) }); }
+  if (!Array.isArray(routine.days) || !routine.days.length) { return json({ ok: false, error: "No workout days were found in that." }); }
   return json({ ok: true, routine, left: Math.max(0, CAP - used[0].n) });
 }
 

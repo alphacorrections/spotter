@@ -2,3 +2,5 @@ node_modules/
 *-backup*.json
 spotter-backup-*.json
 .DS_Store
+__pycache__/
+*.pyc

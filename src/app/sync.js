@@ -46,7 +46,24 @@ async function push() {
     clean(dirty);
   }
   dirty = S.blocks.filter((x) => x._d);
-  if (dirty.length) { await CLOUD.upsert("blocks", dirty.map((b) => pick(b, BLOCK_COLS, { user_id: uid }))); clean(dirty); }
+  if (dirty.length) {
+    const row = (b) => pick(b, BLOCK_COLS, { user_id: uid }), refused = (e) => e && e.status >= 400 && e.status < 500 && e.status !== 401;
+    try { await CLOUD.upsert("blocks", dirty.map(row)); clean(dirty); }
+    catch (e) {
+      if (!refused(e)) throw e;
+      // The server refused the batch. Send the plans one at a time, so one bad plan can't hold up everything after it.
+      for (const b of dirty) {
+        try { await CLOUD.upsert("blocks", [row(b)]); clean([b]); delete b._err; }
+        catch (e1) {
+          if (!refused(e1)) throw e1;
+          // Most often the group plan it was joined to is gone (removed, or you left the group). Keep the plan, drop the link.
+          let err = e1;
+          if (b.group_block_id) { b.group_block_id = null; try { await CLOUD.upsert("blocks", [row(b)]); clean([b]); delete b._err; err = null; } catch (e2) { if (!refused(e2)) throw e2; err = e2; } }
+          if (err) b._err = String(err.message || err).slice(0, 200);
+        }
+      }
+    }
+  }
   dirty = S.changes.filter((x) => x._d);
   if (dirty.length) {
     await CLOUD.upsert("block_changes", dirty.map((c) => ({ id: c.id, block_id: c.block_id, user_id: uid, slot_key: c.slot_key, from_exercise: c.from_exercise, to_exercise: c.to_exercise, scope: c.scope, reason: c.reason, note: c.note || null, changed_at: c.changed_at })));

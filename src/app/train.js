@@ -95,7 +95,7 @@ export function reorderDays(b, order) {
 /** Say where you are in the plan: which week, and which day of it is up next. History is untouched. */
 export function setPlace(b, week, index) {
   const len = b.plan.rotation.length;
-  if (!(week >= 1 && week <= b.plan.weeks) || !(index >= 0 && index < len)) return false;
+  if (!Number.isInteger(week) || !Number.isInteger(index) || !(week >= 1 && week <= b.plan.weeks) || !(index >= 0 && index < len)) return false;
   b.position = (week - 1) * len + index; b.plan.placed_at = new Date().toISOString(); touch(b);
   return true;
 }
@@ -105,6 +105,7 @@ export function easyWeek(b, day = ymd()) { return ((b && b.plan.deloads) || []).
 export function startEasyWeek(b, to, resume) {
   const from = ymd(), len = b.plan.rotation.length;
   if (!(to >= from) || daysBetween(from, to) > 13) return false;
+  if (resume && resume.week != null && !Number.isInteger(+resume.week)) return false;
   const week = Math.min(Math.max(1, resume && resume.week ? +resume.week : Math.floor(b.position / len) + 1), b.plan.weeks);
   const first = b.plan.rotation.findIndex((e) => e.session);
   b.plan.deloads = (b.plan.deloads || []).filter((w) => w.ended || w.to < from).concat([{ from, to, resume: { week, index: first } }]);
