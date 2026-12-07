@@ -418,6 +418,17 @@ try {
   }
   await tap(k, '[data-nav="today"]'); await tap(k, '[data-nav="friends"]'); await act(k, "frReload");
   await see(k, "Jake · Legs A"); await snap(k, "friends-group");
+  { // Tap a friend's workout to see all of it
+    await setState(j, () => {}); const jid = n("select count(*) from efforts e join activities a on a.id=e.activity_id where a.title='Legs A' and e.kind='work'");
+    const cardSel = '.feed:has-text("Jake · Legs A")';
+    check((await k.locator(cardSel + ' [data-act="feedOpen"]').getAttribute("aria-expanded")) === "false", "(setup) a friend's workout starts folded");
+    await k.locator(cardSel + ' [data-act="feedOpen"]').click();
+    const openTxt = await k.locator(cardSel).innerText();
+    check((await k.locator(cardSel + ' [data-act="feedOpen"]').getAttribute("aria-expanded")) === "true" && /\d+ lifts? · \d+ sets/.test(openTxt) && !/more lifts/.test(openTxt), "tapping a friend's workout opens the full list of lifts and sets", openTxt.replace(/\n/g, " ").slice(0, 200));
+    await snap(k, "friends-feed-open");
+    await k.locator(cardSel + ' [data-act="feedOpen"]').click();
+    check((await k.locator(cardSel + ' [data-act="feedOpen"]').getAttribute("aria-expanded")) === "false", "and tapping again folds it");
+  }
   await act(k, "grPlans"); await see(k, "Week 1"); await snap(k, "friends-plans");
   ok("Kevin sees Jake's session, and on the plans page which week Jake is on");
   await act(k, "grFeed");

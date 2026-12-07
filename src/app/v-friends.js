@@ -10,7 +10,7 @@ import { subline, ICON } from "./v-progress.js";
 import { saveAsProgram } from "./v-plans.js";
 import { currentTarget } from "./v-coach.js";
 
-const G = { page: "feed", loaded: false, loading: false, error: null, groups: [], members: [], feed: [], reactions: [], comments: [], gblocks: [], runs: [], cur: null };
+const G = { page: "feed", openFeed: new Set(), loaded: false, loading: false, error: null, groups: [], members: [], feed: [], reactions: [], comments: [], gblocks: [], runs: [], cur: null };
 const REACT = ["💪", "🔥", "👏"];
 export function resetFriends() { Object.assign(G, { loaded: false, groups: [], members: [], feed: [], reactions: [], comments: [], gblocks: [], runs: [], cur: null, error: null }); }
 
@@ -41,17 +41,22 @@ const membersOf = (gid) => G.members.filter((m) => m.group_id === gid);
 
 function feedCard(a, gid) {
   const mine = a.user_id === CLOUD.uid(), ef = (a.efforts || []).slice().sort((x, y) => (x.seq || 0) - (y.seq || 0));
-  let detail = "";
+  let detail = "", more = 0;
   if (a.domain === "strength" && ef.length) {
     const by = new Map();
     for (const e of ef) if (e.kind === "work" && e.exercise_id) { if (!by.has(e.exercise_id)) by.set(e.exercise_id, []); by.get(e.exercise_id).push(e); }
-    const lines = [...by.entries()];
-    detail = `<div class="feedsets">` + lines.slice(0, 5).map(([id, es]) => `<div><span>${esc(ex(id).name)}</span><b class="num">${esc(es.map((e) => (e.weight != null ? fmtW(e.weight) + "×" : "") + fmtN(e.reps)).join("  "))}</b></div>`).join("") +
+    const lines = [...by.entries()], open = G.openFeed.has(a.id), skips = ef.filter((e) => e.kind === "skip").length;
+    more = lines.length;
+    // Open: every lift, every set. Closed: the first five, as before.
+    if (open) detail = `<div class="feedsets full">` + lines.map(([id, es]) => `<div><span>${esc(ex(id).name)}</span><b class="num">${esc(es.map((e) => (e.weight != null ? fmtW(e.weight) + "×" : "") + fmtN(e.reps)).join("  "))}</b></div>`).join("") +
+      `<div class="muted">${lines.length} lift${lines.length === 1 ? "" : "s"} · ${ef.filter((e) => e.kind === "work").length} set${ef.filter((e) => e.kind === "work").length === 1 ? "" : "s"}${skips ? ` · ${skips} skipped` : ""}</div></div>`;
+    else detail = `<div class="feedsets">` + lines.slice(0, 5).map(([id, es]) => `<div><span>${esc(ex(id).name)}</span><b class="num">${esc(es.map((e) => (e.weight != null ? fmtW(e.weight) + "×" : "") + fmtN(e.reps)).join("  "))}</b></div>`).join("") +
       (lines.length > 5 ? `<div class="muted">+ ${lines.length - 5} more lifts</div>` : "") + `</div>`;
   }
   const rs = G.reactions.filter((r) => r.activity_id === a.id && r.group_id === gid), my = rs.find((r) => r.user_id === CLOUD.uid());
   const cs = G.comments.filter((c) => c.activity_id === a.id && c.group_id === gid);
-  return `<div class="glass pad feed"><div class="feedhead"><span class="facewrap">${faceOf(a.user_id)}<i>${icon(ICON[a.domain] || "dumbbell")}</i></span><div class="grow"><b>${esc(nameOf(a.user_id))} · ${esc(a.title)}</b><span>${esc(ago(a.started_at))} · ${esc(subline(a))}</span></div></div>
+  const isOpen = G.openFeed.has(a.id), head = `<span class="facewrap">${faceOf(a.user_id)}<i>${icon(ICON[a.domain] || "dumbbell")}</i></span><div class="grow"><b>${esc(nameOf(a.user_id))} · ${esc(a.title)}</b><span>${esc(ago(a.started_at))} · ${esc(subline(a))}</span></div>`;
+  return `<div class="glass pad feed" id="feed-${a.id}">${more ? `<button type="button" class="feedhead feedtap" data-act="feedOpen" data-id="${a.id}" aria-expanded="${isOpen}" aria-label="${isOpen ? "Hide" : "Show"} the full workout">${head}<span class="feedchev${isOpen ? " up" : ""}">${icon("chev")}</span></button>` : `<div class="feedhead">${head}</div>`}
     ${a.note ? `<p class="feednote">“${esc(a.note)}”</p>` : ""}${detail}
     ${cs.map((c) => `<div class="cmt">${faceOf(c.user_id, "xs")}<b>${esc(nameOf(c.user_id))}</b> ${esc(c.body)}</div>`).join("")}
     <div class="reacts">${REACT.map((em) => { const n = rs.filter((r) => r.emoji === em).length; return `<button class="chip${my?.emoji === em ? " on" : ""}" data-act="react" data-id="${a.id}" data-e="${em}" aria-label="React ${em}"${mine ? " disabled" : ""}>${em}${n ? " " + n : ""}</button>`; }).join("")}
@@ -115,6 +120,7 @@ VIEWS.friends = () => {
   h += feed.length ? feed.map((a) => feedCard(a, g.id)).join("") : `<div class="glass"><div class="empty">Finished sessions show up here.</div></div>`;
   return h;
 };
+ACT.feedOpen = (d) => { if (G.openFeed.has(d.id)) G.openFeed.delete(d.id); else G.openFeed.add(d.id); const y = window.scrollY; render(); window.scrollTo(0, y); };
 ACT.frReload = () => { G.loaded = false; G.error = null; render(); };
 ACT.grPick = (d) => { G.cur = d.id; render(); };
 ACT.grMore = () => sheet("Add a group", `<div class="acts"><button class="tp-btn" data-act="grCreate">Start a group</button><button class="tp-btn tp-ghost" data-act="grJoin">I have a code</button></div>`);
