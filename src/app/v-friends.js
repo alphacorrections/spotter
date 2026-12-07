@@ -1,6 +1,6 @@
 // Friends: groups joined by a six-character code, a feed of finished sessions,
 // and group blocks you run alongside each other. Needs an account and a connection.
-import { S, touch, save, ex, ago, finished, activeBlock, fmtW, fmtN } from "./store.js";
+import { S, touch, save, ex, ago, finished, activeBlock, fmtW, fmtN , unit } from "./store.js";
 import { ACT, VIEWS, R, go, render, top, backTop, sect, row, note, icon, esc, pill, sheet, closeSheet, toast, field, val , face } from "./ui.js";
 import { CLOUD } from "./cloud.js";
 import { syncNow } from "./sync.js";
@@ -24,7 +24,7 @@ async function load() {
       CLOUD.get("groups?select=id,name,code,created_by&order=created_at"),
       CLOUD.get("group_members?select=group_id,user_id,role,detail_level,profiles(display_name,avatar)"),
       CLOUD.get("group_blocks?select=id,group_id,program_id,author_id,title,started_on,programs(title,weeks,days_per_week,focus,template)&order=created_at.desc"),
-      CLOUD.get(`activities?user_id=neq.${uid}&ended_at=not.is.null&source=neq.import&or=(note.is.null,note.not.like.Imported from your sheet*)&order=started_at.desc&limit=40&select=id,user_id,domain,title,started_at,duration_s,note,link_url,efforts(exercise_id,kind,weight,reps,steps,distance_m,hr_zone,duration_s,seq)`),
+      CLOUD.get(`activities?user_id=neq.${uid}&ended_at=not.is.null&source=neq.import&or=(note.is.null,note.not.like.Imported from your sheet*)&order=started_at.desc&limit=40&select=id,user_id,domain,title,started_at,duration_s,note,link_url,efforts(exercise_id,kind,weight,reps,steps,distance_m,hr_zone,duration_s,seq,verdict)`),
       CLOUD.get("blocks?group_block_id=not.is.null&select=id,user_id,group_block_id,position,status"),
       CLOUD.get("reactions?select=activity_id,group_id,user_id,emoji"),
       CLOUD.get("comments?select=id,group_id,user_id,activity_id,group_block_id,week,body,created_at&order=created_at"),
@@ -39,6 +39,22 @@ const faceOf = (uid, cls) => { const mine = uid === CLOUD.uid(), m = G.members.f
 const nameOf = (uid) => (uid === CLOUD.uid() ? "You" : G.members.find((m) => m.user_id === uid)?.profiles?.display_name || "Someone");
 const membersOf = (gid) => G.members.filter((m) => m.group_id === gid);
 
+const liftName = (id) => { const e = ex(id); return /^u_[0-9a-f]{8,}$/.test(id) && e.id === id && !S.exercises.some((x) => x.id === id) ? "Their own lift" : e.name; };
+/** One lift's sets in words: "130 lb × 10, 10, 10, 9" when the weight holds, each set spelled out when it changes. */
+function setsLine(es) {
+  const secs = es.every((e) => e.reps == null && e.duration_s), val = (e) => (secs ? e.duration_s : e.reps), w0 = es[0].weight;
+  if (es.every((e) => e.weight == null)) return es.map((e) => fmtN(val(e))).join(", ") + (secs ? " sec" : " reps");
+  if (es.every((e) => e.weight === w0)) return `${fmtW(w0)} ${unit()} × ${es.map((e) => fmtN(e.reps)).join(", ")}`;
+  return es.map((e) => `${e.weight != null ? fmtW(e.weight) : "BW"} × ${fmtN(e.reps)}`).join(" · ");
+}
+/** The whole workout, opened from the feed: totals on top, then each lift in order with its sets. */
+function fullWorkout(a, lines, ef) {
+  const work = ef.filter((e) => e.kind === "work"), vol = Math.round(work.reduce((t, e) => t + (e.weight ? e.weight * (e.reps || 0) : 0), 0)), mins = Math.round((a.duration_s || 0) / 60), skipBy = {};
+  ef.filter((e) => e.kind === "skip").forEach((e) => { skipBy[e.exercise_id] = (skipBy[e.exercise_id] || 0) + 1; });
+  const stat = (n, l) => `<div><b class="num">${n}</b><span>${l}</span></div>`;
+  return `<div class="feedfull"><div class="feedstats">${stat(lines.length, lines.length === 1 ? "lift" : "lifts")}${stat(work.length, work.length === 1 ? "set" : "sets")}${vol ? stat(vol >= 10000 ? (vol / 1000).toFixed(1).replace(/\.0$/, "") + "k" : vol, unit() + " lifted") : ""}${mins ? stat(mins, "min") : ""}</div>
+    <ol class="feedlifts">${lines.map(([id, es]) => `<li><div class="fl-top"><b>${esc(liftName(id))}</b><span>${es.length} set${es.length === 1 ? "" : "s"}${skipBy[id] ? ` · ${skipBy[id]} skipped` : ""}${es.some((e) => e.verdict === "beat" || e.verdict === "big_jump") ? ` · <em>beat last time</em>` : ""}</span></div><div class="fl-sets num">${esc(setsLine(es))}</div></li>`).join("")}</ol></div>`;
+}
 function feedCard(a, gid) {
   const mine = a.user_id === CLOUD.uid(), ef = (a.efforts || []).slice().sort((x, y) => (x.seq || 0) - (y.seq || 0));
   let detail = "", more = 0;
@@ -48,8 +64,7 @@ function feedCard(a, gid) {
     const lines = [...by.entries()], open = G.openFeed.has(a.id), skips = ef.filter((e) => e.kind === "skip").length;
     more = lines.length;
     // Open: every lift, every set. Closed: the first five, as before.
-    if (open) detail = `<div class="feedsets full">` + lines.map(([id, es]) => `<div><span>${esc(ex(id).name)}</span><b class="num">${esc(es.map((e) => (e.weight != null ? fmtW(e.weight) + "×" : "") + fmtN(e.reps)).join("  "))}</b></div>`).join("") +
-      `<div class="muted">${lines.length} lift${lines.length === 1 ? "" : "s"} · ${ef.filter((e) => e.kind === "work").length} set${ef.filter((e) => e.kind === "work").length === 1 ? "" : "s"}${skips ? ` · ${skips} skipped` : ""}</div></div>`;
+    if (open) detail = fullWorkout(a, lines, ef);
     else detail = `<div class="feedsets">` + lines.slice(0, 5).map(([id, es]) => `<div><span>${esc(ex(id).name)}</span><b class="num">${esc(es.map((e) => (e.weight != null ? fmtW(e.weight) + "×" : "") + fmtN(e.reps)).join("  "))}</b></div>`).join("") +
       (lines.length > 5 ? `<div class="muted">+ ${lines.length - 5} more lifts</div>` : "") + `</div>`;
   }

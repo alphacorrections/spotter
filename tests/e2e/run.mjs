@@ -424,8 +424,9 @@ try {
     check((await k.locator(cardSel + ' [data-act="feedOpen"]').getAttribute("aria-expanded")) === "false", "(setup) a friend's workout starts folded");
     await k.locator(cardSel + ' [data-act="feedOpen"]').click();
     const openTxt = await k.locator(cardSel).innerText();
-    check((await k.locator(cardSel + ' [data-act="feedOpen"]').getAttribute("aria-expanded")) === "true" && /\d+ lifts? · \d+ sets?/.test(openTxt) && !/more lifts/.test(openTxt), "tapping a friend's workout opens the full list of lifts and sets", openTxt.replace(/\n/g, " ").slice(0, 200));
-    await snap(k, "friends-feed-open");
+    check((await k.locator(cardSel + ' [data-act="feedOpen"]').getAttribute("aria-expanded")) === "true" && (await k.locator(cardSel + " .feedstats div").count()) >= 2 && (await k.locator(cardSel + " .feedlifts li").count()) >= 1 && /40 lb × 6/.test(openTxt) && /1 set/.test(openTxt) && !/more lifts/.test(openTxt), "tapping a friend's workout opens the whole thing: totals, then each lift with its sets spelled out", openTxt.replace(/\n/g, " ").slice(0, 200));
+    await k.locator('.feed:has-text("You · Legs A") [data-act="feedOpen"]').first().click(); await k.locator('.feed:has-text("You · Legs A") .feedlifts').first().scrollIntoViewIfNeeded();
+    await snap(k, "friends-feed-open"); await k.locator('.feed:has-text("You · Legs A") [data-act="feedOpen"]').first().click();
     await k.locator(cardSel + ' [data-act="feedOpen"]').click();
     check((await k.locator(cardSel + ' [data-act="feedOpen"]').getAttribute("aria-expanded")) === "false", "and tapping again folds it");
   }
