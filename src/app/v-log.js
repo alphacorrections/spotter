@@ -262,13 +262,13 @@ ACT.how = (d) => {
   const { spec } = ctx(d);
   openHowTo(spec.exercise, spec.name);
 };
-export function openHowTo(id, name) {
+export function openHowTo(id, name, acts) {
   const e = ex(id), img = imageUrl(id, 0), img2 = imageUrl(id, 1);
   sheet(name || e.name, `${img ? `<div class="howimgs"><img src="${img}" alt="Start position" loading="lazy" onerror="this.remove()"><img src="${img2}" alt="End position" loading="lazy" onerror="this.remove()"></div>` : ""}
     <div class="kv"><span>Works</span><b>${esc((e.muscles || []).concat(e.secondary || []).slice(0, 4).join(", ") || "—")}</b></div>
     <div class="kv"><span>Equipment</span><b>${esc(gearName(e.equipment))}</b></div>
     <div id="howsteps" class="mt small muted">${howToUrl(id) ? "Loading the steps…" : "No written steps for this one yet."}</div>
-    <div class="acts"><button class="tp-btn" data-close>Close</button></div>`);
+    <div class="acts">${acts || `<button class="tp-btn" data-close>Close</button>`}</div>`);
   const url = howToUrl(id);
   if (!url) return;
   fetch(url).then((r) => r.json()).then((j) => {
@@ -331,16 +331,28 @@ function pickList() {
     : PICK.cat ? pool.filter((e) => (PICK.cat === "mine" ? e.id.startsWith("u_") : catOf(e) === PICK.cat)).sort((a, b) => a.name.localeCompare(b.name))
     : pool.filter((e) => ["Barbell_Squat", "Barbell_Bench_Press_-_Medium_Grip", "Barbell_Deadlift", "Pullups", "Dumbbell_Shoulder_Press", "Seated_Cable_Rows", "Leg_Press", "Barbell_Curl", "Triceps_Pushdown", "Pushups"].includes(e.id) || e.id.startsWith("u_")).slice(0, 30);
   const add = row({ tile: icon("plus"), title: "Add a lift that's not on the list", sub: q ? `Create “${PICK.q.trim()}”` : "Name it and it's yours", act: "newExercise", chev: false });
-  return (hits.map((e) => row({ tile: icon("dumbbell"), title: e.name, sub: `${(e.muscles || [])[0] || "custom"} · ${gearName(e.equipment)}`, act: PICK.act, data: { id: e.id }, chev: false })).join("") ||
+  // Each row picks the lift; the i beside it shows what the lift is without losing your place.
+  return (hits.map((e) => `<div class="pickrow">` + row({ tile: icon("dumbbell"), title: e.name, sub: `${(e.muscles || [])[0] || "custom"} · ${gearName(e.equipment)}`, act: PICK.act, data: { id: e.id }, chev: false }) +
+    `<button type="button" class="ibtn sm" data-act="pickInfo" data-id="${esc(e.id)}" aria-label="What is ${esc(e.name)}?">${icon("info")}</button></div>`).join("") ||
     `<div class="empty">${q ? "No exercise by that name." : "Nothing here yet."}</div>`) + (q || hits.length < 8 ? add : "");
 }
 const catChips = () => `<div class="catrow" id="excats">${[["", "Popular"]].concat(CATS).map(([v, l]) => `<button type="button" class="chip${PICK.cat === v ? " on" : ""}" data-act="pickCat" data-v="${v}" aria-pressed="${PICK.cat === v}">${l}</button>`).join("")}</div>`;
 /** opts.from: a lift to start from. The picker opens on that lift's category, with every other category one tap away. */
 export function openPicker(title, act, opts = {}) {
-  PICK.act = act; PICK.q = ""; PICK.cat = opts.from ? catOf(ex(opts.from)) : "";
-  sheet(title, `<input class="tp-input" id="exq" type="search" placeholder="Search every exercise, or a muscle" autocomplete="off">${catChips()}<button type="button" class="tp-btn tp-ghost tp-sm mt" data-act="newExercise">${icon("plus")} Not on the list? Add your own</button><div class="glass mt" id="exlist">${pickList()}</div>`);
+  PICK.act = act; PICK.q = ""; PICK.cat = opts.from ? catOf(ex(opts.from)) : ""; PICK.title = title;
+  drawPicker();
+}
+const scroller = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n; return null; };
+function drawPicker() {
+  sheet(PICK.title, `<input class="tp-input" id="exq" type="search" placeholder="Search every exercise, or a muscle" autocomplete="off" value="${esc(PICK.q)}">${catChips()}<button type="button" class="tp-btn tp-ghost tp-sm mt" data-act="newExercise">${icon("plus")} Not on the list? Add your own</button><div class="glass mt" id="exlist">${pickList()}</div>`);
   const on = document.querySelector("#excats .on"); if (on && on.scrollIntoView) on.scrollIntoView({ inline: "center", block: "nearest" });
 }
+// Look at a lift from the list, then go back to the same spot or take it.
+ACT.pickInfo = (d) => {
+  const sc = scroller(document.getElementById("exlist")); PICK.y = sc ? sc.scrollTop : 0;
+  openHowTo(d.id, null, `<button class="tp-btn tp-ghost" data-act="pickBack">Back to the list</button><button class="tp-btn" data-act="${PICK.act}" data-id="${esc(d.id)}">Use this one</button>`);
+};
+ACT.pickBack = () => { drawPicker(); const sc = scroller(document.getElementById("exlist")); if (sc) sc.scrollTop = PICK.y || 0; };
 ACT.pickCat = (d) => {
   PICK.cat = d.v; PICK.q = ""; const q = document.getElementById("exq"); if (q) q.value = "";
   document.querySelectorAll("#excats .chip").forEach((c) => { const y = c.getAttribute("data-v") === d.v; c.classList.toggle("on", y); c.setAttribute("aria-pressed", y); });

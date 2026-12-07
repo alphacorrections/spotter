@@ -284,6 +284,13 @@ try {
   const onCat = await k.locator("#excats .chip.on").innerText(), inCat = await k.locator("#exlist").innerText();
   check(onCat === "Core" && /Crunch/.test(inCat) && !/Bench Press/.test(inCat) && (await k.locator('#exlist [data-act="edPick"]').count()) > 15 && /Not on the list/.test(await k.locator("#sheet").innerText()), "tapping a lift's name opens the swap list on its own category, with a way to add your own", onCat);
   await snap(k, "swap-picker", 390);
+  { // The i on a row shows what the lift is, and you can go back to the same list or take it
+    await tap(k, '#exlist [data-act="pickInfo"][data-id="Plank"]'); await see(k, "Equipment");
+    check(/Plank/.test(await k.locator("#sheet").innerText()) && (await k.locator('#sheet [data-act="edPick"][data-id="Plank"]').count()) === 1, "each lift in the swap list has an info button that explains it");
+    await snap(k, "picker-info", 390);
+    await tap(k, '#sheet [data-act="pickBack"]'); await k.locator("#excats").waitFor();
+    check((await k.locator("#excats .chip.on").innerText()) === "Core" && (await k.locator('#exlist [data-act="edPick"]').count()) > 15, "Back to the list returns to the same category");
+  }
   await tap(k, '#excats [data-v="chest"]');
   check(/Bench Press/.test(await k.locator("#exlist").innerText()) && (await k.locator("#excats .chip.on").innerText()) === "Chest", "any other category is one tap away");
   await tap(k, '#excats [data-v="core"]'); await tap(k, '#exlist [data-act="edPick"][data-id="Plank"]');
