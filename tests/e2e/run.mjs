@@ -626,6 +626,19 @@ try {
     await tap(small, '[data-act="setRest"][data-v="long"]'); await tap(small, '[data-act="restLiftDrop"]');
     const st2 = (await state(small)).me.settings;
     check(st2.rest === "long" && !Object.keys(st2.restLift || {}).length, "you can pick a rest length and reset a lift");
+    { // A chime when rest ends; none when you skip
+      check((await small.locator('[data-act="setRestSound"].on').getAttribute("data-v")) === "on" && (await small.locator('[data-act="restSoundTry"]').count()) === 1, "the rest sound is on by default, with a button to hear it");
+      await setState(small, (st, ids) => { st.me.settings.restLift = Object.fromEntries(ids.map((id) => [id, 30])); }, ses.slots.map((x) => x.exercise));
+      await small.goto(APP + "#today"); await act(small, "resume"); await small.locator("#lift0").waitFor();
+      await act(small, "logSet", '[data-i="0"]'); await small.locator("#restchip .num").waitFor(); await tap(small, '#restchip [data-act="restSkip"]'); await small.waitForTimeout(300);
+      check(!(await small.evaluate(() => document.documentElement.dataset.restRang)), "skipping the rest stays quiet");
+      const next = small.locator('[data-act="logSet"]').first(), wb = small.locator('.lift:not(.folded) input[data-f="weight"]').first();
+      if (await wb.count() && !(await wb.inputValue())) { await wb.fill("40"); await wb.blur(); }
+      await next.click(); await small.locator("#restchip .num").waitFor();
+      await small.waitForFunction(() => document.documentElement.dataset.restRang === "1", null, { timeout: 40000 });
+      check(await small.locator("#restchip").isHidden(), "when the rest runs out, the timer goes away and the chime plays");
+      await setState(small, (st) => { delete st.me.settings.restLift; });
+    }
     await setState(small, (st) => { delete st.me.settings.rest; delete st.me.settings.restSeen; delete st.me.settings.restLift; });
     await small.goto(APP + "#today"); await act(small, "cancelAsk"); await act(small, "discard");
     await act(small, "easyEnd");

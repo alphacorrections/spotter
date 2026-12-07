@@ -4,6 +4,7 @@ import { S, save, touch, uid, ex, allExercises, openSession, lastSets, historyFo
 import { ACT, CHG, VIEWS, go, render, backTop, sect, row, note, icon, esc, pill, tone, sheet, closeSheet, toast, chips, field, val, numVal, TP, gearName } from "./ui.js";
 import { itemPlan, itemKey, setsLogged, setsSkipped, skipSet, logSet, addExtra, unlog, finishSession, discardSession, swapNow, alternatives, isNoGo , restFor, setLiftRest, noteRest, suggestShortRest } from "./train.js";
 import { TECH, RATING, whyTarget, EQUIPMENT } from "./words.js";
+import { chime } from "./sound.js";
 import { verdict } from "../engine/progression.mjs";
 import { prepFor } from "../engine/prep.mjs";
 import PREP from "../data/prep.json";
@@ -221,9 +222,13 @@ function startRest(seconds, exercise) {
 function tickRest() {
   const el = document.getElementById("restchip"), left = Math.ceil((REST.until - Date.now()) / 1000);
   if (left <= 0) {
+    const late = REST.until ? Date.now() - REST.until : 0, skipped = !REST.until;
     clearInterval(REST.timer); REST.until = 0;
     if (el) el.hidden = true;
-    try { navigator.vibrate && navigator.vibrate(200); } catch (e) { /* no vibration here */ }
+    if (skipped) return;                         // you tapped Skip: nothing to announce
+    try { navigator.vibrate && navigator.vibrate([180, 90, 180]); } catch (e) { /* no vibration here */ }
+    // If the phone was asleep and this is running late, the moment has passed. Don't chime at a random time.
+    if (S.me.settings.restSound !== "off" && late < 5000) { chime(); document.documentElement.dataset.restRang = String(+(document.documentElement.dataset.restRang || 0) + 1); }
     return;
   }
   if (!el) return;

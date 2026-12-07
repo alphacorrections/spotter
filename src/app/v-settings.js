@@ -1,4 +1,5 @@
 // Settings, the account sign-in, and the first-run setup.
+import { chime } from "./sound.js";
 import { S, save, saveNow, touchMe, replaceState, exportData, ex, templates, ago , activeBlock } from "./store.js";
 import { ACT, CHG, VIEWS, go, render, backTop, sect, row, note, icon, esc, pill, sheet, closeSheet, toast, chips, field, val, TG , face } from "./ui.js";
 import { CLOUD } from "./cloud.js";
@@ -66,6 +67,9 @@ function settingsPage(pg) {
     const mode = me.settings.rest || "standard", b = activeBlock(), roles = (b && b.plan.roles) || { primary: { rest_s: 150 }, accessory: { rest_s: 75 } };
     const main = roles.primary?.rest_s || 150, acc = roles.accessory?.rest_s || 75, own = Object.entries(me.settings.restLift || {});
     h += `<div class="glass pad"><div class="seg">${REST_MODES.map(([v, l]) => `<button type="button" data-act="setRest" data-v="${v}" class="${mode === v ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="flex mt" style="align-items:center;justify-content:space-between"><div><b>Sound when rest ends</b><div class="small muted">A short chime. It plays over your music.</div></div>
+        <div class="seg" style="flex:none"><button type="button" data-act="setRestSound" data-v="on" class="${me.settings.restSound !== "off" ? "on" : ""}">On</button><button type="button" data-act="setRestSound" data-v="off" class="${me.settings.restSound === "off" ? "on" : ""}">Off</button></div></div>
+      <button type="button" class="tp-btn tp-ghost tp-sm mt" data-act="restSoundTry">Hear it</button>
       <table class="resttab mt"><tr><th></th><th>Main lifts</th><th>Accessories</th></tr>${REST_MODES.map(([v, l]) => `<tr class="${mode === v ? "on" : ""}"><td>${l}</td><td>${fmtRest(restScale(main, v))}</td><td>${fmtRest(restScale(acc, v))}</td></tr>`).join("")}</table>
       <p class="small muted mt">Times for ${b ? esc(b.title) : "most plans"}. Past about 90 seconds, longer rest adds little for accessories. Main lifts gain from 2 to 3 minutes, since you get more reps on the next set. The timer is a guide: it buzzes and never stops you logging.</p></div>`
       + (own.length ? sect("Set by hand") + `<div class="glass">` + own.map(([id, s]) => row({ tile: icon("timer"), title: ex(id).name, sub: fmtRest(s) + " rest", act: "restLiftDrop", data: { id }, chev: false, right: `<span class="small muted">Reset</span>` })).join("") + `</div>` : `<p class="small muted">Tap −30 or +30 on the timer during a set to change one lift. It's remembered here.</p>`);
@@ -78,6 +82,8 @@ function settingsPage(pg) {
   return h;
 }
 ACT.setPage = (d) => go("prefs", { p: d.p });
+ACT.setRestSound = (d) => { S.me.settings.restSound = d.v === "off" ? "off" : "on"; touchMe(); render(); if (d.v !== "off") chime(); };
+ACT.restSoundTry = () => { if (!chime()) toast("No sound came out. Check the volume and the silent switch."); };
 ACT.setRest = (d) => { S.me.settings.rest = d.v; touchMe(); render(); };
 ACT.restLiftDrop = (d) => { delete (S.me.settings.restLift || {})[d.id]; touchMe(); render(); toast("Back to the plan's rest for that lift"); };
 ACT.setSave = () => {
