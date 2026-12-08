@@ -267,6 +267,8 @@ ACT.how = (d) => {
   const { spec } = ctx(d);
   openHowTo(spec.exercise, spec.name);
 };
+// The same sheet from anywhere a lift is listed, by its id.
+ACT.howId = (d) => openHowTo(d.id, d.name);
 export function openHowTo(id, name, acts) {
   const e = ex(id), img = imageUrl(id, 0), img2 = imageUrl(id, 1);
   sheet(name || e.name, `${img ? `<div class="howimgs"><img src="${img}" alt="Start position" loading="lazy" onerror="this.remove()"><img src="${img2}" alt="End position" loading="lazy" onerror="this.remove()"></div>` : ""}

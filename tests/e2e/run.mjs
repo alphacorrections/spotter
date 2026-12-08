@@ -17,6 +17,12 @@ try {
   const k = await phone(browser, "kevin"); pages.push(k);
   const rec = await onboard(k, "Kevin", { focus: "hypertrophy", days: 5, plan: "block-2-hypertrophy-strength-lean" });
   await see(k, "Up next");
+  { // Each lift in today's list has an info button
+    const nRows = await k.locator(".pickrow").count(), nInfo = await k.locator('.pickrow [data-act="howId"]').count();
+    await k.locator('.pickrow [data-act="howId"]').first().click(); await see(k, "Equipment");
+    check(nRows >= 5 && nInfo === nRows, "every lift on Today has an info button that explains it", nRows + " rows, " + nInfo + " buttons");
+    await snap(k, "today-info"); await tap(k, "#sheet [data-close]");
+  }
   let s = await state(k);
   check(rec === "ppl-upper-lower-5" && s.blocks.length === 1 && s.blocks[0].program_slug === "block-2-hypertrophy-strength-lean", "setup recommends the 5-day Push/Pull/Legs + Upper/Lower plan, and starts the plan picked", rec);
   check((await k.locator(".hero .heroT").innerText()) === "Legs A", "Today shows the first session of the plan");

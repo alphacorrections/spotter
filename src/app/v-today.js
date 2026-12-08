@@ -27,8 +27,9 @@ function sessionPreview(b, session, week) {
   const specs = session.slots.map((s) => specFor(b.plan, s.key, week)).filter((s) => s.active);
   return `<div class="glass">` + specs.map((spec) => {
     const e = ex(spec.exercise);
-    return row({ tile: spec.role === "finisher" ? icon("flame") : spec.superset ? esc(spec.superset) : icon("dumbbell"), title: spec.name || e.name, sub: targetLine(spec),
-      right: spec.intensifier ? pill(TECH[spec.intensifier.type].name, "warn") : "" });
+    return `<div class="pickrow">` + row({ tile: spec.role === "finisher" ? icon("flame") : spec.superset ? esc(spec.superset) : icon("dumbbell"), title: spec.name || e.name, sub: targetLine(spec),
+      right: spec.intensifier ? pill(TECH[spec.intensifier.type].name, "warn") : "" }) +
+      `<button type="button" class="ibtn sm" data-act="howId" data-id="${esc(spec.exercise)}" data-name="${esc(spec.name || e.name)}" aria-label="How to do ${esc(spec.name || e.name)}">${icon("info")}</button></div>`;
   }).join("") + `</div>`;
 }
 
