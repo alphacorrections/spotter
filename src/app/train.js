@@ -216,8 +216,37 @@ export function startSession(b, sessionKey) {
     started_at: new Date().toISOString(), ended_at: null, open: 1, efforts: [], swaps: {}, draft: {},
     items: session.slots.filter((s) => slotSpec(b.plan, s.key, Math.min(p.week, b.plan.weeks)).active).map((s) => ({ slot_key: s.key, exercise_id: s.exercise })),
   };
+  a.plan_sig = a.items.map((it) => [it.slot_key, it.exercise_id]);
   S.activities.push(a); save();
   return a;
+}
+/**
+ * Edit the plan while that day's session is open, and the session follows: swapped lifts change, new ones appear,
+ * removed ones go, the order matches. Anything you have already logged today stays exactly as you logged it,
+ * and so do lifts you added or dropped for today only.
+ */
+export function syncOpenSession() {
+  const a = S.activities.find((x) => x.open && x.domain === "strength" && x.block_id && x.session_key); if (!a) return false;
+  const b = S.blocks.find((x) => x.id === a.block_id), session = b && b.plan.sessions.find((s) => s.key === a.session_key); if (!session) return false;
+  const now = session.slots.filter((s) => slotSpec(b.plan, s.key, a.week || 1).active).map((s) => [s.key, s.exercise]);
+  // Sessions started before this existed have no record of the plan they began with: take what's on screen as that record.
+  const was = a.plan_sig || a.items.filter((it) => it.slot_key).map((it) => [it.slot_key, it.exercise_id]);
+  if (JSON.stringify(was) === JSON.stringify(now)) { if (!a.plan_sig) a.plan_sig = now; return false; }
+  const old = new Map(was), logged = (k) => a.efforts.some((e) => e.slot_key === k), have = new Map(a.items.filter((it) => it.slot_key).map((it) => [it.slot_key, it]));
+  const next = [];
+  for (const [k, exId] of now) {
+    const it = have.get(k);
+    if (it && (logged(k) || old.get(k) === exId)) next.push(it);                 // untouched in the plan, or already under way: leave it
+    else if (it || !old.has(k) || old.get(k) !== exId) next.push({ slot_key: k, exercise_id: exId });   // swapped or new in the plan
+    // else: still in the plan, unchanged, and you dropped it for today. It stays dropped.
+  }
+  for (const it of a.items) {
+    if (!it.slot_key) next.push(it);                                             // lifts you added for today
+    else if (!now.some(([k]) => k === it.slot_key) && logged(it.slot_key)) next.push(it);   // removed from the plan, but you did sets
+  }
+  for (const k of Object.keys(a.draft || {})) if (!next.some((it) => itemKey(it) === k)) delete a.draft[k];
+  a.items = next; a.plan_sig = now; save();
+  return true;
 }
 export function startFreeSession() {
   const a = { id: uid(), domain: "strength", title: "Workout", block_id: null, week: null, session_key: null,
@@ -300,7 +329,7 @@ export function finishSession(a, rating, note) {
   a.duration_s = Math.max(0, Math.round((new Date(a.ended_at) - new Date(a.started_at)) / 1000));
   if (rating) a.checkin = { rating, note: null };
   a.note = note || null;
-  delete a.open; delete a.draft; delete a.items; delete a.swaps; delete a.warm; delete a.fold;
+  delete a.open; delete a.draft; delete a.items; delete a.swaps; delete a.warm; delete a.fold; delete a.plan_sig;
   touch(a);
   const b = a.block_id ? S.blocks.find((x) => x.id === a.block_id) : null;
   if (b && b.status === "active") {

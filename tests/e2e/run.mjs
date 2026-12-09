@@ -284,6 +284,27 @@ try {
   await k.locator("#sheet [data-close]").first().click();
   await act(k, "editPlan"); await see(k, "Edit plan");
   if (!(await k.locator('input[data-chg="edSets"][data-k="legs_a.lunge"]').count())) await act(k, "edFold", '[data-s="legs_a"]');
+  { // Edit the plan while that day's session is open: the session follows, and logged sets stay put
+    await k.goto(APP + "#today");
+    const b0 = (await state(k)).blocks.find((b) => b.status === "active"), up = b0.plan.sessions.find((x) => x.key === b0.plan.rotation[b0.position % b0.plan.rotation.length].session) || b0.plan.sessions[0];
+    await k.locator('[data-act="start"], [data-act="startNext"]').first().click(); await k.locator("#lift0").waitFor();
+    const open0 = (await state(k)).activities.find((x) => x.open), s0 = open0.items[0].slot_key, s1 = open0.items[1].slot_key, s2 = open0.items[2].slot_key, n0 = open0.items.length;
+    const w = k.locator('#lift0 input[data-f="weight"]').first(); if (await w.count() && !(await w.inputValue())) { await w.fill("40"); await w.blur(); }
+    await act(k, "logSet", '[data-i="0"]'); await k.locator("#restchip").waitFor(); await tap(k, '#restchip [data-act="restSkip"]');
+    const before = (await state(k)).activities.find((x) => x.open).items.map((i) => i.exercise_id);
+    // In the plan: swap the lift already logged, swap one not started, remove one, add one
+    await setState(k, (st, a) => { const b = st.blocks.find((x) => x.status === "active"), ses = b.plan.sessions.find((x) => x.slots.some((y) => y.key === a.s0));
+      ses.slots.find((y) => y.key === a.s0).exercise = "Front_Barbell_Squat"; ses.slots.find((y) => y.key === a.s1).exercise = "Goblet_Squat";
+      ses.slots = ses.slots.filter((y) => y.key !== a.s2); ses.slots.push({ key: ses.key + ".xnew", role: "accessory", exercise: "Plank", reps: Object.fromEntries(b.plan.phases.map((p) => [p.key, [30, 45]])), measure: "seconds", load: "bodyweight" }); }, { s0, s1, s2 });
+    await k.goto(APP + "#log"); await k.locator("#lift0").waitFor();
+    const open1 = (await state(k)).activities.find((x) => x.open), ids = open1.items.map((i) => i.exercise_id);
+    check(ids[0] === before[0] && open1.efforts.length === 1, "a lift you've already logged today keeps its sets when the plan changes", ids[0]);
+    check(ids[1] === "Goblet_Squat" && !open1.items.some((i) => i.slot_key === s2) && ids.includes("Plank") && open1.items.length === n0, "swaps, removals and new lifts in the plan show up in the open session", JSON.stringify(ids));
+    await k.goto(APP + "#today"); await act(k, "cancelAsk"); await act(k, "discard");
+    await setState(k, (st, a) => { const b = st.blocks.find((x) => x.status === "active"); b.plan = a; }, b0.plan);
+    await act(k, "editPlan"); await see(k, "Edit plan");
+    if (!(await k.locator('input[data-chg="edSets"][data-k="legs_a.lunge"]').count())) await act(k, "edFold", '[data-s="legs_a"]');
+  }
   // Tap a lift's name to swap it: opens on that lift's category, other categories one tap away
   await snap(k, "editor-names", 390);
   await tap(k, '.edlift[data-k="legs_a.crunch"]'); await k.locator("#excats").waitFor();
@@ -296,6 +317,14 @@ try {
     await snap(k, "picker-info", 390);
     await tap(k, '#sheet [data-act="pickBack"]'); await k.locator("#excats").waitFor();
     check((await k.locator("#excats .chip.on").innerText()) === "Core" && (await k.locator('#exlist [data-act="edPick"]').count()) > 15, "Back to the list returns to the same category");
+  }
+  { // Search finds a lift by the name people use for it, words in any order
+    await k.fill("#exq", "cable fly high to low"); await k.waitForTimeout(250);
+    const hit = await k.locator("#exlist .pickrow").first().innerText();
+    check(/Cable Crossover/.test(hit) && /also .*Cable Fly High-to-Low/.test(hit), "searching 'cable fly high to low' finds Cable Crossover and shows its other name", hit.replace(/\n/g, " "));
+    await k.fill("#exq", "press db incline"); await k.waitForTimeout(250);
+    check(/Incline Dumbbell Press/.test(await k.locator("#exlist").innerText()), "words can be in any order, and DB means dumbbell");
+    await k.fill("#exq", ""); await k.waitForTimeout(250); await tap(k, '#excats [data-v="core"]');
   }
   await tap(k, '#excats [data-v="chest"]');
   check(/Bench Press/.test(await k.locator("#exlist").innerText()) && (await k.locator("#excats .chip.on").innerText()) === "Chest", "any other category is one tap away");

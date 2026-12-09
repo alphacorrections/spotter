@@ -1,8 +1,8 @@
 // The session screen: one card per lift, the next set ready to log with the
 // target already filled in. Also the swap, how-to and add-exercise sheets.
-import { S, save, touch, uid, ex, allExercises, openSession, lastSets, historyFor, fmtW, fmtN, unit, loadStep, imageUrl, howToUrl, nice , touchMe } from "./store.js";
+import { S, save, touch, uid, ex, allExercises, openSession, lastSets, historyFor, fmtW, fmtN, unit, loadStep, imageUrl, howToUrl, nice , touchMe , templates } from "./store.js";
 import { ACT, CHG, VIEWS, go, render, backTop, sect, row, note, icon, esc, pill, tone, sheet, closeSheet, toast, chips, field, val, numVal, TP, gearName } from "./ui.js";
-import { itemPlan, itemKey, setsLogged, setsSkipped, skipSet, logSet, addExtra, unlog, finishSession, discardSession, swapNow, alternatives, isNoGo , restFor, setLiftRest, noteRest, suggestShortRest } from "./train.js";
+import { itemPlan, itemKey, setsLogged, setsSkipped, skipSet, logSet, addExtra, unlog, finishSession, discardSession, swapNow, alternatives, isNoGo , restFor, setLiftRest, noteRest, suggestShortRest , syncOpenSession } from "./train.js";
 import { TECH, RATING, whyTarget, EQUIPMENT } from "./words.js";
 import { chime } from "./sound.js";
 import { verdict } from "../engine/progression.mjs";
@@ -130,7 +130,7 @@ VIEWS.log = () => {
 };
 // The session screen is redrawn on every tap; put the countdown straight back.
 const drawLog = VIEWS.log;
-VIEWS.log = () => { if (REST.until > Date.now()) setTimeout(tickRest, 0); return drawLog(); };
+VIEWS.log = () => { if (REST.until > Date.now()) setTimeout(tickRest, 0); syncOpenSession(); return drawLog(); };
 ACT.goToday = () => go("today");
 
 // ---------------------------------------------------------------- logging
@@ -331,15 +331,35 @@ const CATS = [["chest", "Chest", ["chest"]], ["back", "Back", ["lats", "middle b
   ["hamstrings", "Hamstrings", ["hamstrings"]], ["glutes", "Glutes", ["glutes"]], ["calves", "Calves", ["calves"]], ["hips", "Inner and outer hip", ["adductors", "abductors"]],
   ["core", "Core", ["abdominals"]], ["mine", "My lifts", []]];
 const catOf = (e) => (e.id.startsWith("u_") && !(e.muscles || []).length ? "mine" : (CATS.find((c) => c[2].includes((e.muscles || [])[0])) || [""])[0]);
+// Other names people use for a lift: the names plans give them, plus a few gym-floor ones the library doesn't know.
+const AKA = { Cable_Crossover: ["Cable Chest Fly", "High Cable Fly"], Low_Cable_Crossover: ["Low Cable Fly"], Butterfly: ["Pec Deck", "Machine Fly", "Chest Fly Machine"], Reverse_Machine_Flyes: ["Reverse Pec Deck", "Rear Delt Machine"],
+  Romanian_Deadlift: ["RDL"], Barbell_Deadlift: ["Conventional Deadlift"], Standing_Military_Press: ["OHP", "Overhead Press"], Barbell_Squat: ["Back Squat"], Pullups: ["Pull Up", "Pullup"], "Chin-Up": ["Chin Up", "Chinup"],
+  Triceps_Pushdown: ["Tricep Pushdown", "Cable Pushdown"], "EZ-Bar_Skullcrusher": ["Skull Crusher"], Thigh_Adductor: ["Adductor Machine", "Inner Thigh Machine"], Thigh_Abductor: ["Abductor Machine", "Outer Thigh Machine"],
+  Leg_Extensions: ["Quad Extension"], Face_Pull: ["Rope Face Pull"], Barbell_Hip_Thrust: ["Hip Thrust"], Split_Squat_with_Dumbbells: ["Bulgarian Split Squat"] };
+let akaMap = null, akaFor = "";
+function aliases() {
+  const sig = S.blocks.length + ":" + S.programs.length;
+  if (akaMap && akaFor === sig) return akaMap;
+  const m = new Map(), add = (id, n) => { if (!n) return; const e = ex(id); if (n.toLowerCase() === e.name.toLowerCase()) return; if (!m.has(id)) m.set(id, new Set()); m.get(id).add(n); };
+  const plans = templates.concat(S.programs.map((p) => p.template).filter(Boolean), S.blocks.map((b) => b.plan).filter(Boolean));
+  for (const t of plans) for (const s of t.sessions || []) for (const sl of s.slots || []) add(sl.exercise, sl.display_name);
+  for (const [id, list] of Object.entries(AKA)) list.forEach((n) => add(id, n));
+  akaMap = new Map([...m].map(([id, set]) => [id, [...set]])); akaFor = sig;
+  return akaMap;
+}
+// Search by words in any order, ignoring dashes and case: "cable fly high to low" finds Cable Crossover.
+const norm = (s) => String(s).toLowerCase().replace(/\bdb\b/g, "dumbbell").replace(/\bbb\b/g, "barbell").replace(/[^a-z0-9]+/g, " ").trim();
 function pickList() {
-  const q = PICK.q.toLowerCase().trim();
+  const q = PICK.q.toLowerCase().trim(), words = norm(q).split(" ").filter(Boolean), aka = aliases();
   const pool = allExercises().filter((e) => e.domain === "strength" || !e.domain);
-  const hits = q ? pool.filter((e) => e.name.toLowerCase().includes(q) || (e.muscles || []).some((m) => m.includes(q))).slice(0, 40)
+  const text = (e) => norm(e.name + " " + (aka.get(e.id) || []).join(" ") + " " + (e.muscles || []).join(" "));
+  const rank = (e) => { const n = norm(e.name), a = (aka.get(e.id) || []).map(norm), full = norm(q); return n === full || a.includes(full) ? 0 : n.startsWith(full) || a.some((x) => x.startsWith(full)) ? 1 : n.includes(full) || a.some((x) => x.includes(full)) ? 2 : 3; };
+  const hits = q ? pool.filter((e) => { const t = text(e); return words.every((w) => t.includes(w)); }).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, 40)
     : PICK.cat ? pool.filter((e) => (PICK.cat === "mine" ? e.id.startsWith("u_") : catOf(e) === PICK.cat)).sort((a, b) => a.name.localeCompare(b.name))
     : pool.filter((e) => ["Barbell_Squat", "Barbell_Bench_Press_-_Medium_Grip", "Barbell_Deadlift", "Pullups", "Dumbbell_Shoulder_Press", "Seated_Cable_Rows", "Leg_Press", "Barbell_Curl", "Triceps_Pushdown", "Pushups"].includes(e.id) || e.id.startsWith("u_")).slice(0, 30);
   const add = row({ tile: icon("plus"), title: "Add a lift that's not on the list", sub: q ? `Create “${PICK.q.trim()}”` : "Name it and it's yours", act: "newExercise", chev: false });
   // Each row picks the lift; the i beside it shows what the lift is without losing your place.
-  return (hits.map((e) => `<div class="pickrow">` + row({ tile: icon("dumbbell"), title: e.name, sub: `${(e.muscles || [])[0] || "custom"} · ${gearName(e.equipment)}`, act: PICK.act, data: { id: e.id }, chev: false }) +
+  return (hits.map((e) => `<div class="pickrow">` + row({ tile: icon("dumbbell"), title: e.name, sub: `${(e.muscles || [])[0] || "custom"} · ${gearName(e.equipment)}${aka.get(e.id) ? " · also " + aka.get(e.id).slice().sort((x, y) => (words.length ? words.filter((w) => norm(y).includes(w)).length - words.filter((w) => norm(x).includes(w)).length : 0)).slice(0, 2).join(", ") : ""}`, act: PICK.act, data: { id: e.id }, chev: false }) +
     `<button type="button" class="ibtn sm" data-act="pickInfo" data-id="${esc(e.id)}" aria-label="What is ${esc(e.name)}?">${icon("info")}</button></div>`).join("") ||
     `<div class="empty">${q ? "No exercise by that name." : "Nothing here yet."}</div>`) + (q || hits.length < 8 ? add : "");
 }
