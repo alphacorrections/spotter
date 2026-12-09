@@ -150,7 +150,7 @@ ACT.grJoin = () => sheet("Join a group", `${field("grcode", "Six-character code"
 ACT.grJoinDo = async () => {
   const code = val("grcode").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (code.length !== 6) return toast("The code is six characters");
-  try { await syncNow(); G.cur = await CLOUD.rpc("join_group", { join_code: code }); closeSheet(); G.loaded = false; render(); toast("You are in"); }
+  try { await syncNow(); G.cur = await CLOUD.rpc("join_group", { join_code: code }); document.dispatchEvent(new Event("spotter:group")); closeSheet(); G.loaded = false; render(); toast("You are in"); }
   catch (e) { toast(/no group/i.test(e.message) ? "No group has that code" : e.message); }
 };
 // Invite: the code, big enough to read out, with share and copy.

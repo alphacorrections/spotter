@@ -667,6 +667,24 @@ try {
     await setState(small, (st) => { const b = st.blocks.find((x) => x.status === "active"); b.plan.deloads = []; });
     await setState(small, (st) => { st.activities = st.activities.filter((a) => a.title !== "before" && a.title !== "easy"); });
   }
+  // ---- A plan built from workouts already logged, for someone mid-program
+  {
+    const when = (n) => new Date(Date.now() - n * 864e5).toISOString();
+    await small.evaluate(({ t1, t2 }) => { const st = JSON.parse(localStorage.getItem("spotter.v1")), s = (id, w, r, n) => ({ exercise_id: id, kind: "work", seq: n, set_number: n, weight: w, reps: r }), mk = (t, ef) => ({ id: crypto.randomUUID(), domain: "strength", title: "Workout", block_id: null, week: null, session_key: null, started_at: t, ended_at: t, duration_s: 60, efforts: ef });
+      st.activities = st.activities.filter((x) => x.title !== "Workout");
+      st.activities.push(mk(t1, [s("Barbell_Bench_Press_-_Medium_Grip", 135, 8, 1), s("Barbell_Bench_Press_-_Medium_Grip", 135, 8, 2), s("Barbell_Bench_Press_-_Medium_Grip", 135, 6, 3), s("Pullups", null, 9, 4), s("Pullups", null, 7, 5), { exercise_id: "Pullups", kind: "skip", seq: 6 }]));
+      st.activities.push(mk(t2, [s("Barbell_Squat", 185, 5, 1), s("Barbell_Squat", 185, 5, 2), s("Leg_Press", 270, 12, 3)]));
+      localStorage.setItem("spotter.v1", JSON.stringify(st)); }, { t1: when(3), t2: when(2) });
+    await small.goto(APP + "#plans"); await small.reload(); await small.goto(APP + "#plans"); await act(small, "fromLogsAsk");
+    check((await small.locator("#logsbody .logpick.on").count()) === 2 && /off plan/.test(await small.locator("#logsbody").innerText()), "your recent off-plan workouts are offered and already picked");
+    await tap(small, '#sheet [data-act="fromLogsDo"]'); await small.locator("#impname").waitFor();
+    const pv = await small.locator("#sheet").innerText();
+    check(/2 days a week/.test(pv) && /Upper, /.test(pv) && /Lower, /.test(pv) && /3 × 6–8/.test(pv) && /2 × 7–9/.test(pv) && /2 × 5–7/.test(pv) && /Pick again/.test(pv), "each workout becomes a day, with the sets you did and a rep range around your reps", pv.replace(/\n/g, " ").slice(0, 300));
+    await small.fill("#impname", "Jay's split"); await tap(small, '#sheet [data-act="impSave"]');
+    const pg = (await state(small)).programs.find((p) => p.title === "Jay's split");
+    check(pg && pg.template.sessions.length === 2 && pg.template.sessions[0].slots.length === 2 && pg.template.sessions[0].slots[1].load === "bodyweight" && pg.template.weeks === 8, "and it saves as a plan of your own");
+    await setState(small, (st) => { st.activities = st.activities.filter((x) => x.title !== "Workout"); st.programs = st.programs.filter((p) => p.title !== "Jay's split"); });
+  }
   // ---- Day order
   const rot0 = sb.plan.rotation.map((e) => e.session || "rest");
   await setState(small, (st) => { const b = st.blocks.find((x) => x.status === "active"), len = b.plan.rotation.length, second = b.plan.rotation.filter((e) => e.session)[1].session;
@@ -758,10 +776,10 @@ try {
     const pb = (await state(k)).activities.filter((x) => x.domain === "cardio").slice(-1)[0];
     check(pb.title === "Pickleball" && pb.note === "Doubles with Jake" && pb.efforts[0].extra.type === "Other" && pb.duration_s === 2400, "Other takes a name you type, and cardio can carry a note", JSON.stringify([pb.title, pb.note]));
     // ---- Ask Coach. The server function is stood in for here: the test checks what the app does with an answer.
-    let asked = null, imported = null;
+    let asked = null, imported = null, coachDeny = true;
     await k.route("**/functions/v1/coach", async (route) => {
       const body = JSON.parse(route.request().postData() || "{}");
-      if (body.action === "status") return route.fulfill({ json: { ok: true, allowed: true, ready: true, left: 20, cap: 20 } });
+      if (body.action === "status") return route.fulfill({ json: { ok: true, allowed: !coachDeny, ready: true, left: 20, cap: 20 } });
       if (body.action === "import") { imported = body; return route.fulfill({ json: { ok: true, left: 17, routine: { title: "Garage PPL", focus: "hypertrophy", weeks: null, days: [
         { title: "Push", weekday: null, exercises: [{ name: "Flat bench", exercise: "Barbell_Bench_Press_-_Medium_Grip", sets: 4, reps: [6, 8], region: "upper", note: "pause on the chest" }, { name: "Incline DB", exercise: "Incline_Dumbbell_Press", sets: 3, reps: [10, 10], superset: "A" }, { name: "Cable pushdown", exercise: "Triceps_Pushdown", sets: null, reps: [12, 15], superset: "A" }, { name: "Not real", exercise: "Made_Up_Lift_Id", sets: 99, reps: ["x"] }] },
         { title: "Legs", exercises: [{ name: "Belt squat", exercise: null, sets: 4, reps: [8, 12], region: "lower" }, { name: "Plank", exercise: "Plank", sets: 3, reps: [45, 60], seconds: true, bodyweight: true, region: "core" }] },
@@ -792,7 +810,10 @@ try {
     });
     await k.goto(APP + "#coach"); await see(k, "Take an easy week");
     check(/sleep is down/i.test(await k.locator("#app").innerText()), "test setup: the Coach page cites Oura sleep in its easy-week advice");
-    await act(k, "goAsk"); await see(k, "Try one");
+    // Someone who opens Coach before joining a group isn't locked out once they join
+    await act(k, "goAsk"); await see(k, "Ask Coach is for members of the group");
+    coachDeny = false; await act(k, "askRecheck"); await see(k, "Try one");
+    ok("Coach opens as soon as you are in a group, without restarting the app");
     await k.fill("#askbox", "How is my bench?"); await act(k, "askSend"); await see(k, "Your bench is moving");
     check(asked.context.plan.sessions.length === 5 && asked.context.recent.length > 0 && !asked.context.library && asked.context.me.units, "a question sends Coach the plan and recent sessions, and no exercise library when it is not needed");
     const ctxTxt = JSON.stringify(asked.context);

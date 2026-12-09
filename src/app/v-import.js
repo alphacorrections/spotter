@@ -1,7 +1,7 @@
 // Import a routine: a photo, screenshot, PDF, text file or pasted text of what someone already does.
 // Coach reads it into plain data (days, lifts, sets, reps). The app matches each lift to its library,
 // shows the whole plan, and builds it only when they tap Start or Save. Unmatched lifts become their own lifts.
-import { S, touch, save, uid, ex, ymd, allExercises, gear, unit } from "./store.js";
+import { S, touch, save, uid, ex, ymd, allExercises, gear, unit , finished, nice } from "./store.js";
 import { ACT, render, go, sheet, closeSheet, toast, esc, icon, field, val, pill } from "./ui.js";
 import { CLOUD } from "./cloud.js";
 import { startBlock, isNoGo } from "./train.js";
@@ -86,7 +86,7 @@ ACT.impRead = async () => {
   try {
     const j = await CLOUD.api("POST", "/functions/v1/coach", { action: "import", day: ymd(), files: IMP.files.map(({ type, media, data }) => ({ type, media, data })), text, library: library() });
     if (!j || !j.ok) { toast((j && j.error) || "Coach could not read that. Try again."); return; }
-    IMP.r = clean(j.routine); preview();
+    IMP.r = clean(j.routine); IMP.from = "import"; preview();
   } catch (e) { toast("Could not reach Coach. Check your connection."); }
   finally { IMP.busy = false; const b2 = document.getElementById("impgo"); if (b2) { b2.disabled = false; b2.textContent = "Read it"; } }
 };
@@ -162,6 +162,47 @@ function makeLift(x) {
   return e.id;
 }
 
+// ---- A plan from workouts you've already logged: each one you pick becomes a day.
+const LOGS = { on: new Set() };
+const logged = () => finished("strength").filter((a) => (a.efforts || []).some((e) => e.kind === "work" && e.reps != null)).slice(-20).reverse();
+/** One logged workout as a plan day: the lifts in the order done, sets as done, reps as a range around what was done. */
+export function dayFromActivity(a) {
+  const by = new Map();
+  for (const e of (a.efforts || []).filter((x) => x.kind === "work" && x.reps != null)) { if (!by.has(e.exercise_id)) by.set(e.exercise_id, []); by.get(e.exercise_id).push(e); }
+  const lifts = [...by.entries()].map(([id, es]) => {
+    const x = ex(id), reps = es.map((e) => Math.round(e.reps)), lo = Math.max(1, Math.min(...reps)), hi = Math.max(...reps), secs = x.measure === "seconds";
+    return { name: x.name, exercise: id, sets: Math.min(8, es.length), reps: [lo, hi - lo >= 2 ? hi : lo + (secs ? 15 : lo >= 12 ? 3 : 2)], seconds: secs,
+      bodyweight: x.load_type === "bodyweight" || es.every((e) => !e.weight), region: x.region || "upper", superset: null, note: null };
+  });
+  // Off-plan workouts are all called "Workout", so name the day for what it trained.
+  const low = lifts.filter((l) => l.region === "lower").length / (lifts.length || 1), kind = low > 0.6 ? "Lower" : low < 0.25 ? "Upper" : "Full body";
+  return { title: a.title && !/^workout$/i.test(a.title) ? a.title : `${kind}, ${new Date(a.started_at).toLocaleDateString("en-US", { weekday: "long" })}`, weekday: W[(new Date(a.started_at).getDay() + 6) % 7], lifts };
+}
+function logsBody() {
+  const list = logged();
+  return list.map((a) => { const d = dayFromActivity(a), on = LOGS.on.has(a.id);
+    return `<button type="button" class="tp-row logpick${on ? " on" : ""}" data-act="fromLogsPick" data-id="${a.id}" aria-pressed="${on}"><span class="tp-tile">${icon(on ? "check" : "dumbbell")}</span><span class="tp-t"><b>${esc(a.title || "Workout")}</b><span>${esc(nice(a.started_at))} · ${d.lifts.length} lift${d.lifts.length === 1 ? "" : "s"}${a.block_id ? "" : " · off plan"}</span></span></button>`; }).join("");
+}
+ACT.fromLogsAsk = () => {
+  const list = logged();
+  if (!list.length) return sheet("Build a plan from your workouts", `<p class="muted">Nothing logged yet. Log your next few workouts with the + button, "A workout, off plan", picking lifts as you go. Then come back here and turn them into your plan.</p><div class="acts"><button class="tp-btn" data-close>OK</button></div>`);
+  // Start with the off-plan workouts from the last two weeks, one per title (the newest).
+  LOGS.on = new Set(); const seen = new Set(), cut = new Date(Date.now() - 14 * 864e5).toISOString();
+  for (const a of list) { const t = /^workout$/i.test(a.title || "") ? a.id : a.title; if (a.block_id || a.started_at < cut || seen.has(t) || LOGS.on.size >= 7) continue; seen.add(t); LOGS.on.add(a.id); }
+  sheet("Build a plan from your workouts", `<p class="small muted">Pick the workouts that make up your week. Each one becomes a day, with the lifts, sets and reps you did. You see the plan before anything is saved.</p>
+    <div class="glass" id="logsbody">${logsBody()}</div>
+    <div class="acts"><button class="tp-btn tp-ghost" data-close>Cancel</button><button class="tp-btn" data-act="fromLogsDo">Build it</button></div>`);
+};
+ACT.fromLogsPick = (d) => { if (LOGS.on.has(d.id)) LOGS.on.delete(d.id); else if (LOGS.on.size >= 7) return toast("Seven days at most"); else LOGS.on.add(d.id); document.getElementById("logsbody").innerHTML = logsBody(); };
+ACT.fromLogsDo = () => {
+  const picks = logged().filter((a) => LOGS.on.has(a.id)).reverse();
+  if (!picks.length) return toast("Pick at least one workout");
+  const days = picks.map(dayFromActivity), used = new Set();
+  // Two workouts on the same weekday can't both keep it; let the plan spread the days instead.
+  if (days.some((d) => used.has(d.weekday) || !used.add(d.weekday))) days.forEach((d) => { d.weekday = null; });
+  IMP.r = { title: "My plan", focus: S.me.settings.focus || "hypertrophy", weeks: 8, days, notes: "" }; IMP.from = "logs";
+  preview();
+};
 function preview() {
   const r = IMP.r;
   if (!r.days.length) return sheet("Nothing to build", `<p class="muted">No lifts were found in that. Try a clearer photo, or paste it as text.</p><div class="acts"><button class="tp-btn" data-act="importAsk">Try again</button></div>`);
@@ -172,7 +213,7 @@ function preview() {
     ${r.days.map((d, i) => `<div class="impday"><b>${WN[W[at[i]]]} · ${esc(d.title)}</b>${d.lifts.map((x) => `<div class="impx"><span class="grow">${esc(x.exercise ? ex(x.exercise).name : x.name)}${x.exercise && x.name.toLowerCase() !== ex(x.exercise).name.toLowerCase() ? `<span class="small muted"> (${esc(x.name)})</span>` : ""}${x.superset ? ` <span class="small muted">superset ${x.superset}</span>` : ""}</span><span class="small">${x.sets} × ${x.reps[0] === x.reps[1] ? x.reps[0] : x.reps[0] + "–" + x.reps[1]}${x.seconds ? " sec" : ""}</span>${x.exercise ? "" : pill("New", "plain")}</div>`).join("")}</div>`).join("")}
     ${r.notes ? `<p class="small muted mt"><b>Coach:</b> ${esc(r.notes)}</p>` : ""}
     ${avoid.length ? `<p class="small mt"><b>On your no-go list:</b> ${esc(avoid.join(", "))}. They're kept because they're in your routine. Swap them in Edit plan if you want.</p>` : ""}
-    <button type="button" class="tp-btn tp-ghost tp-sm mt" data-act="importAsk">Not right? Try again</button>
+    <button type="button" class="tp-btn tp-ghost tp-sm mt" data-act="${IMP.from === "logs" ? "fromLogsAsk" : "importAsk"}">Not right? ${IMP.from === "logs" ? "Pick again" : "Try again"}</button>
     <div class="acts"><button class="tp-btn tp-ghost" data-act="impSave">Save for later</button><button class="tp-btn" data-act="impStart">Start it</button></div>`);
 }
 function keep() {

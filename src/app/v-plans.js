@@ -39,6 +39,7 @@ VIEWS.plans = () => {
     h += sect("Earlier blocks") + `<div class="glass">` + old.map((x) => row({ tile: icon("calendar"), title: x.title, sub: `${x.status === "done" ? "Finished" : "Paused"} · started ${nice(x.started_on)}`, act: "resumeAsk", data: { id: x.id }, chev: false, right: pill(x.status === "done" ? "Done" : "Paused", x.status === "done" ? "ok" : "plain") })).join("") + `</div>`;
   }
   h += `<button class="tp-btn tp-ghost tp-block mt" data-act="importAsk">${icon("camera")} Import the routine you already do</button>`;
+  h += `<button class="tp-btn tp-ghost tp-block mt" data-act="fromLogsAsk">${icon("list")} Build a plan from workouts you've logged</button>`;
   h += sect("Find a plan") + chips("planFocus", [["all", "All"], ["hypertrophy", "Hypertrophy"], ["strength", "Strength"], ["maintain", "Maintain"], ["general", "Just move"]], F.focus);
   const list = allPlans().filter((t) => F.focus === "all" || t.focus === F.focus);
   h += `<div class="glass mt">` + list.map((t) => row({

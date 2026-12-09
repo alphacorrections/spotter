@@ -85,12 +85,16 @@ function actionCard(m, i) {
     <div class="pad" style="padding-top:0">${m.applied ? `<p class="small okt">Saved. It is on the How to eat it page.</p>` : `<div class="acts"><button class="tp-btn tp-ghost" data-act="askSkip" data-i="${i}">Not now</button><button class="tp-btn" data-act="askApply" data-i="${i}">Save this day</button></div>`}</div></div>`;
 }
 
+ACT.askRecheck = () => { A.status = null; render(); };
+document.addEventListener("spotter:group", () => { A.status = null; });
 VIEWS.ask = () => {
   load();
   let h = backTop("Ask Coach", A.left != null ? `${A.left} question${A.left === 1 ? "" : "s"} left today` : "Your training, in plain words", "back", A.msgs.length ? `<button class="tp-btn tp-ghost tp-sm" data-act="askClear">Clear</button>` : "");
   if (!CLOUD.ready() || !CLOUD.on()) return h + `<div class="glass"><div class="empty">Sign in to use Ask Coach. It needs your account to know who is asking.<br><button class="tp-btn tp-sm" data-act="goSettings">Sign in</button></div></div>`;
-  if (A.status === null) { A.status = "loading"; fn({ action: "status", day: ymd() }).then((j) => { A.status = j; if (j && j.left != null) A.left = j.left; render(); }).catch(() => { A.status = {}; }); }
-  if (A.status && A.status.allowed === false) return h + `<div class="glass"><div class="empty">Ask Coach is for members of the group. Join with an invite code on the Friends tab.</div></div>`;
+  // "Not a member yet" is never kept: someone who just joined a group should not have to restart the app.
+  if (A.status && A.status.allowed === false && Date.now() - (A.checked || 0) > 4000) A.status = null;
+  if (A.status === null) { A.status = "loading"; A.checked = Date.now(); fn({ action: "status", day: ymd() }).then((j) => { A.status = j; if (j && j.left != null) A.left = j.left; render(); }).catch(() => { A.status = {}; }); }
+  if (A.status && A.status.allowed === false) return h + `<div class="glass"><div class="empty">Ask Coach is for members of the group. Join with an invite code on the Friends tab.<br><button class="tp-btn tp-sm mt" data-act="askRecheck">I've joined. Check again</button></div></div>`;
   if (A.status && A.status.ready === false) h += note("<b>Not switched on yet.</b> Ask Coach needs its API key saved on the server. Questions will work as soon as that is done.");
   if (!A.msgs.length) {
     h += `<div class="glass pad"><p class="muted" style="margin:0">Ask about your plan, a stalled lift, what to eat, or have Coach rework a session. Coach sees your plan, your last eight sessions and your eating target. It does not see your Oura data. It proposes changes and you approve them.</p></div>` +
