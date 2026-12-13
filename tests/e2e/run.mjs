@@ -284,6 +284,26 @@ try {
   await k.locator("#sheet [data-close]").first().click();
   await act(k, "editPlan"); await see(k, "Edit plan");
   if (!(await k.locator('input[data-chg="edSets"][data-k="legs_a.lunge"]').count())) await act(k, "edFold", '[data-s="legs_a"]');
+  { // Skip a whole lift in a session, and skip a whole day from Today
+    await k.goto(APP + "#today");
+    const p0 = (await state(k)).blocks.find((b) => b.status === "active").position;
+    await k.locator('[data-act="start"], [data-act="startNext"]').first().click(); await k.locator("#lift0").waitFor();
+    await act(k, "skipLiftAsk", '[data-i="1"]'); await see(k, "The whole lift is marked skipped");
+    await tap(k, '#sheet [data-act="skipWhy"]'); await tap(k, '#sheet [data-act="skipDo"][data-lift]');
+    const o1 = (await state(k)).activities.find((x) => x.open), k1 = o1.items[1].slot_key, sk = o1.efforts.filter((e) => e.slot_key === k1);
+    check(sk.length >= 2 && sk.every((e) => e.kind === "skip") && (await k.locator("#lift1.folded .tp-tile.skipd").count()) === 1 && /Skipped/.test(await k.locator("#lift1").innerText()), "one tap skips a whole lift: every set is marked skipped and it folds, without a trophy", String(sk.length));
+    const w = k.locator('#lift0 input[data-f="weight"]').first(); if (await w.count() && !(await w.inputValue())) { await w.fill("40"); await w.blur(); }
+    await act(k, "logSet", '[data-i="0"]'); await k.locator("#restchip").waitFor(); await tap(k, '#restchip [data-act="restSkip"]');
+    await act(k, "skipLiftAsk", '[data-i="0"]'); await see(k, "What you logged stays"); await tap(k, '#sheet [data-act="skipDo"][data-lift]');
+    const o2 = (await state(k)).activities.find((x) => x.open), k0 = o2.items[0].slot_key;
+    check(o2.efforts.filter((e) => e.slot_key === k0 && e.kind === "work").length === 1 && o2.efforts.filter((e) => e.slot_key === k0 && e.kind === "skip").length >= 1 && (await k.locator("#lift0.folded .tp-tile.done").count()) === 1, "skipping the rest of a lift keeps the sets you did");
+    await k.goto(APP + "#today"); await act(k, "cancelAsk"); await act(k, "discard");
+    const title = (await k.locator(".heroT").first().innerText()).trim(), pB = (await state(k)).blocks.find((b) => b.status === "active").position;
+    await act(k, "skipDayAsk"); await see(k, "The plan moves on"); await tap(k, '#sheet [data-act="skipDayDo"]'); await k.waitForTimeout(200);
+    const sB = await state(k), bB = sB.blocks.find((b) => b.status === "active");
+    check(bB.position > pB && !sB.activities.some((x) => x.open) && /Skipped/.test(await k.locator(".wkday").nth(pB % bB.plan.rotation.length).innerText()), "Skip this day moves the plan on, logs nothing, and the week shows it skipped", title + " " + pB + ">" + bB.position + " " + (await k.locator(".wkday").allInnerTexts()).join("|").replace(/\n/g, " "));
+    await setState(k, (st, p) => { const b = st.blocks.find((x) => x.status === "active"); b.position = p; }, p0);
+  }
   { // Edit the plan while that day's session is open: the session follows, and logged sets stay put
     await k.goto(APP + "#today");
     const b0 = (await state(k)).blocks.find((b) => b.status === "active"), up = b0.plan.sessions.find((x) => x.key === b0.plan.rotation[b0.position % b0.plan.rotation.length].session) || b0.plan.sessions[0];

@@ -67,7 +67,7 @@ function card(a, item, idx) {
   const fold = (a.fold ||= {}), folded = allDone && (fold[k] === "shut" || (fold[k] !== "open" && !extraDue));
   if (folded) {
     const sum = logged.length ? logged.map((s) => setText(s, spec)).join(" · ") : "Skipped";
-    return `<div class="glass lift folded" id="lift${idx}"><button type="button" class="lifthead foldbtn" data-act="liftFold" data-i="${idx}" aria-expanded="false" aria-label="Open ${esc(spec.name || e.name)}"><span class="tp-tile done">${icon("trophy", 2)}</span><div class="grow"><b>${esc(spec.name || e.name)}</b><span>${esc(sum)}${skipped.length && logged.length ? ` · ${skipped.length} skipped` : ""}</span></div><span class="edchev">${icon("chev")}</span></button></div>`;
+    return `<div class="glass lift folded" id="lift${idx}"><button type="button" class="lifthead foldbtn" data-act="liftFold" data-i="${idx}" aria-expanded="false" aria-label="Open ${esc(spec.name || e.name)}"><span class="tp-tile ${logged.length ? "done" : "skipd"}">${icon(logged.length ? "trophy" : "close", 2)}</span><div class="grow"><b>${esc(spec.name || e.name)}</b><span>${esc(sum)}${skipped.length && logged.length ? ` · ${skipped.length} skipped` : ""}</span></div><span class="edchev">${icon("chev")}</span></button></div>`;
   }
   const rangeTxt = amrap ? `${spec.sets} rounds, as many as you can` : `${spec.sets} × ${spec.reps[0]}–${spec.reps[1]} ${measureWord(spec)}`;
   const tile = spec.role === "finisher" ? icon("flame") : spec.superset ? esc(spec.superset) : String(idx + 1);
@@ -112,7 +112,7 @@ function card(a, item, idx) {
     const tech = TECH[spec.intensifier.type];
     h += `<div class="liftnote hi"><b>Now the ${esc(tech.name.toLowerCase())}.</b> Stay where you are and keep going, then log what you got.<br><button class="tp-btn tp-sm mt" data-act="extraOpen" data-i="${idx}" data-id="${lastSet.id}">Log the extra reps</button></div>`;
   }
-  h += `<div class="liftfoot">${allDone ? `<button class="pillbtn" data-act="liftFold" data-i="${idx}" data-shut="1">Done, fold it</button>` : `<button class="pillbtn" data-act="why" data-i="${idx}">Why this target?</button>`}<button class="pillbtn" data-act="addSet" data-i="${idx}">+ Set</button>` +
+  h += `<div class="liftfoot">${allDone ? `<button class="pillbtn" data-act="liftFold" data-i="${idx}" data-shut="1">Done, fold it</button>` : `<button class="pillbtn" data-act="why" data-i="${idx}">Why this target?</button>`}<button class="pillbtn" data-act="addSet" data-i="${idx}">+ Set</button>${allDone ? "" : `<button class="pillbtn" data-act="skipLiftAsk" data-i="${idx}">Skip ${logged.length ? "the rest" : "this lift"}</button>`}` +
     (item.slot_key ? "" : `<button class="pillbtn" data-act="dropItem" data-i="${idx}">Remove</button>`) + `</div></div>`;
   return h;
 }
@@ -187,12 +187,23 @@ ACT.skipAsk = (d) => {
     ${field("skipnote", "Note (optional)", "", "e.g. Left shoulder pinched on the way down")}
     <div class="acts">${left > 1 ? `<button class="tp-btn tp-ghost" data-act="skipDo" data-all="1">Skip the last ${left} sets</button>` : `<button class="tp-btn tp-ghost" data-close>Cancel</button>`}<button class="tp-btn" data-act="skipDo">Skip this set</button></div>`);
 };
+// Skip a whole lift (or what's left of it) in one go: machine taken, something hurts, out of time.
+ACT.skipLiftAsk = (d) => {
+  const { a, item, spec } = ctx(d), done = new Set(setsLogged(a, item).concat(setsSkipped(a, item)).map((x) => x.set_number));
+  let n = 1; while (done.has(n)) n++;
+  Object.assign(SKIP, { i: +d.i, n, why: "" });
+  const left = Math.max(spec.sets, n) - n + 1, nm = spec.name || ex(spec.exercise).name, some = setsLogged(a, item).length > 0;
+  sheet(some ? `Skip the rest of ${nm}` : `Skip ${nm}`, `<p class="small muted">${some ? `The ${left} set${left === 1 ? "" : "s"} you haven't done are marked skipped. What you logged stays.` : "The whole lift is marked skipped for today."} Skipped sets never count against you, and next time's target comes from the last sets you did.</p>
+    <label class="tp-label">Why? (optional)</label>${chips("skipWhy", SKIP_WHY.map((w) => [w, w]), "")}
+    ${field("skipnote", "Note (optional)", "", "e.g. Machine was taken")}
+    <div class="acts"><button class="tp-btn tp-ghost" data-close>Cancel</button><button class="tp-btn" data-act="skipDo" data-all="1" data-lift="1">${some ? "Skip the rest" : "Skip this lift"}</button></div>`);
+};
 ACT.skipWhy = (d, el) => { SKIP.why = SKIP.why === d.v ? "" : d.v; [].forEach.call(el.parentNode.children, (x) => x.classList.toggle("on", x === el && !!SKIP.why)); };
 ACT.skipDo = (d) => {
   const a = openSession(), item = a.items[SKIP.i], { spec } = itemPlan(a, item), noteTxt = val("skipnote");
   const done = new Set(setsLogged(a, item).concat(setsSkipped(a, item)).map((x) => x.set_number)), last = d.all ? Math.max(spec.sets, SKIP.n) : SKIP.n;
   for (let n = SKIP.n; n <= last; n++) if (!done.has(n)) skipSet(a, item, n, SKIP.why, noteTxt);
-  closeSheet(); render(); toast(d.all && last > SKIP.n ? "Sets skipped" : "Set skipped");
+  closeSheet(); render(); toast(d.lift ? "Lift skipped" : d.all && last > SKIP.n ? "Sets skipped" : "Set skipped");
 };
 ACT.addSet = (d) => { const { a, item, spec } = ctx(d); item.sets = (item.sets || spec.sets) + 1; delete (a.fold ||= {})[itemKey(item)]; save(); render(); };
 ACT.dropItem = (d) => { const a = openSession(), item = a.items[+d.i]; a.efforts = a.efforts.filter((e) => !(e.exercise_id === item.exercise_id && !e.slot_key)); a.items.splice(+d.i, 1); save(); render(); };
