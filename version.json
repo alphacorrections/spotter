@@ -1,1 +1,1 @@
-{"version": "2026.11.27.69", "note": "Weekly review fixes: a busy server can no longer unlink a group plan or hold up your sessions"}
+{"version": "2026.11.27.70", "note": "Fix: weight box shows on lifts you load even when the plan says body weight; no Down when switching between body weight and weight"}

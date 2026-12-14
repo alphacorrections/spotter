@@ -284,6 +284,18 @@ try {
   await k.locator("#sheet [data-close]").first().click();
   await act(k, "editPlan"); await see(k, "Edit plan");
   if (!(await k.locator('input[data-chg="edSets"][data-k="legs_a.lunge"]').count())) await act(k, "edFold", '[data-s="legs_a"]');
+  { // A lift the plan marks body weight, that you did on a machine last time, still gets a weight box
+    await k.goto(APP + "#today"); await k.locator('[data-act="start"], [data-act="startNext"]').first().click(); await k.locator("#lift1").waitFor();
+    const sk = (await state(k)).activities.find((x) => x.open).items[1].slot_key;
+    await k.goto(APP + "#today"); await act(k, "cancelAsk"); await act(k, "discard");
+    await setState(k, (st, key) => { const b = st.blocks.find((x) => x.status === "active"), sl = b.plan.sessions.flatMap((s) => s.slots).find((y) => y.key === key); st._lw = { key, load: sl.load ?? null, inc: sl.increment ?? null }; sl.load = "bodyweight"; delete sl.increment;
+      const t = new Date(Date.now() - 3 * 864e5).toISOString(); st.activities.push({ id: crypto.randomUUID(), domain: "strength", title: "lw", block_id: null, started_at: t, ended_at: t, duration_s: 60, efforts: [1, 2].map((n) => ({ exercise_id: sl.exercise, kind: "work", seq: n, set_number: n, weight: 170, reps: 15 })) }); }, sk);
+    await k.goto(APP + "#today"); await k.locator('[data-act="start"], [data-act="startNext"]').first().click(); await k.locator("#lift1").waitFor();
+    const wv = await k.locator('#lift1 input[data-f="weight"]').first().inputValue().catch(() => null);
+    check(+wv >= 170, "when the plan says body weight but you loaded the lift last time, the weight box is there, built from last time's weight", String(wv));
+    await k.goto(APP + "#today"); await act(k, "cancelAsk"); await act(k, "discard");
+    await setState(k, (st) => { const b = st.blocks.find((x) => x.status === "active"), sl = b.plan.sessions.flatMap((s) => s.slots).find((y) => y.key === st._lw.key); if (st._lw.load) sl.load = st._lw.load; else delete sl.load; if (st._lw.inc != null) sl.increment = st._lw.inc; delete st._lw; st.activities = st.activities.filter((x) => x.title !== "lw"); });
+  }
   { // Skip a whole lift in a session, and skip a whole day from Today
     await k.goto(APP + "#today");
     const p0 = (await state(k)).blocks.find((b) => b.status === "active").position;

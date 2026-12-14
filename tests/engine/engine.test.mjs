@@ -276,3 +276,9 @@ test("body weight: no added load progresses by reps, and says when adding weight
   assert.equal(verdict({ weight: 0, reps: 15 }, { weight: 0, reps: 15 }, [10, 15]).code, "held");
   assert.equal(verdict({ weight: 10, reps: 10 }, { weight: 0, reps: 15 }, [10, 15]).code, "beat");
 });
+
+test("a body weight set after a loaded one is not called down", () => {
+  assert.equal(verdict({ weight: null, reps: 15 }, { weight: 170, reps: 15 }, [10, 15]).code, "first");
+  assert.equal(verdict({ weight: 0, reps: 21 }, { weight: 0, reps: 20 }, [10, 15]).code, "beat");
+  assert.equal(verdict({ weight: 170, reps: 14 }, { weight: 170, reps: 15 }, [10, 15]).code, "down");
+});

@@ -90,6 +90,9 @@ export function nextTarget(last, { range, increment, overshoot = null }) {
  */
 export function verdict(now, prev, range, opts = {}) {
   if (!prev) return { code: "first", text: "First time", tone: "hold" };
+  // Loaded last time, body weight only now: a different exercise as far as the numbers go. Don't call it down.
+  // (The other way, adding weight to a body weight lift, is progress and is judged as usual.)
+  if (!(now.weight > 0) && prev.weight > 0) return { code: "first", text: "Different load", tone: "hold" };
   const [low] = range;
   // Holding is the whole point on a cut and in a maintain block.
   const heldTone = opts.nutritionPhase === "cut" || opts.progression === "hold" ? "ok" : "hold";

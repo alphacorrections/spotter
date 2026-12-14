@@ -190,6 +190,8 @@ export function specFor(plan, slotKey, week, exerciseId) {
   const e = ex(spec.exercise);
   if (e.load_type === "bodyweight" && spec.load === "external" && !spec.increment) spec.load = "bodyweight";
   if (e.measure === "seconds") spec.measure = "seconds";
+  // The plan says body weight, but you load this lift (a machine or a plate last time): give the weight box back.
+  if (spec.load === "bodyweight" && e.load_type !== "bodyweight" && lastSets(spec.exercise).some((s) => s.weight > 0)) spec.load = "external";
   spec.increment = spec.load === "bodyweight" ? null : incFor(spec.increment) ?? incFor(e.region === "lower" ? S.me.increments.lower : S.me.increments.upper);
   return spec;
 }
