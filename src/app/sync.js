@@ -48,7 +48,9 @@ async function push() {
   dirty = S.blocks.filter((x) => x._d);
   if (dirty.length) {
     const row = (b) => pick(b, BLOCK_COLS, { user_id: uid }), refused = (e) => e && e.status >= 400 && e.status < 500 && e.status !== 401;
-    try { await CLOUD.upsert("blocks", dirty.map(row)); clean(dirty); }
+    // The only refusals that mean "the group plan this was joined to is gone": the access rule, or the link pointing at nothing.
+    const linkGone = (e) => e && (e.code === "42501" || e.code === "23503");
+    try { await CLOUD.upsert("blocks", dirty.map(row)); clean(dirty); dirty.forEach((b) => { delete b._err; }); }
     catch (e) {
       if (!refused(e)) throw e;
       // The server refused the batch. Send the plans one at a time, so one bad plan can't hold up everything after it.
@@ -56,19 +58,21 @@ async function push() {
         try { await CLOUD.upsert("blocks", [row(b)]); clean([b]); delete b._err; }
         catch (e1) {
           if (!refused(e1)) throw e1;
-          // Most often the group plan it was joined to is gone (removed, or you left the group). Keep the plan, drop the link.
+          // The group plan it was joined to is gone (removed, or you left the group): keep the plan, drop the link.
+          // Any other refusal (too many requests, a timeout, a bad row) keeps the link; the plan stays unsent and tries again next sync.
           let err = e1;
-          if (b.group_block_id) { b.group_block_id = null; try { await CLOUD.upsert("blocks", [row(b)]); clean([b]); delete b._err; err = null; } catch (e2) { if (!refused(e2)) throw e2; err = e2; } }
+          if (b.group_block_id && linkGone(e1)) { b.group_block_id = null; try { await CLOUD.upsert("blocks", [row(b)]); clean([b]); delete b._err; err = null; } catch (e2) { if (!refused(e2)) throw e2; err = e2; } }
           if (err) b._err = String(err.message || err).slice(0, 200);
         }
       }
     }
   }
-  dirty = S.changes.filter((x) => x._d);
-  if (dirty.length) {
+  // A swap belongs to a plan. If that plan hasn't reached the server yet, its swaps wait with it.
+  dirty = S.changes.filter((x) => x._d && !S.blocks.some((b) => b.id === x.block_id && b._d));
+  if (dirty.length) try {
     await CLOUD.upsert("block_changes", dirty.map((c) => ({ id: c.id, block_id: c.block_id, user_id: uid, slot_key: c.slot_key, from_exercise: c.from_exercise, to_exercise: c.to_exercise, scope: c.scope, reason: c.reason, note: c.note || null, changed_at: c.changed_at })));
     clean(dirty);
-  }
+  } catch (e) { if (!e || !e.status || e.status >= 500 || e.status === 401) throw e; /* refused: they stay unsent, and sessions still go up */ }
   // Sessions go up once they are finished. One still open stays on the phone.
   for (const a of S.activities.filter((x) => x._d && !x.open)) {
     try {

@@ -533,6 +533,19 @@ try {
     const session = async () => { await j.goto(APP + "#today"); await j.locator('[data-act="start"], [data-act="startNext"]').first().click(); await j.locator("#lift0").waitFor(); const w = j.locator("#lift0 input[data-f=weight]").first(); await w.fill("40"); await w.blur(); await act(j, "logSet", '[data-i="0"]'); await act(j, "finishAsk"); await act(j, "finishDo"); await tap(j, "#sheet [data-close]"); };
     const synced = () => j.waitForFunction(() => { const st = JSON.parse(localStorage.getItem("spotter.v1")); return st.activities.every((x) => !x._d) && st.blocks.every((b) => !b._d && !b._err); }, null, { timeout: 15000 });
     check(!!(await jb()).group_block_id, "(setup) Jake is running the group's plan");
+    { // A refusal that isn't about the group link (here: too many requests) must not unlink the plan, or hold up sessions
+      const gb0 = (await jb()).group_block_id, bid = (await jb()).id, a00 = n("select count(*) from activities"), c00 = n("select count(*) from block_changes");
+      await j.route("**/rest/v1/blocks*", (route) => (route.request().method() === "POST" ? route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ code: "429", message: "Too many requests" }) }) : route.continue()));
+      const had0 = (await state(j)).activities.length;
+      await setState(j, (st, id) => { st.changes.push({ id: crypto.randomUUID(), block_id: id, slot_key: "legs_a.calf", from_exercise: "Standing_Calf_Raises", to_exercise: "Seated_Calf_Raise", scope: "today", reason: "preference", changed_at: new Date().toISOString(), _d: 1 }); }, bid);
+      await session(); await j.waitForFunction((x) => JSON.parse(localStorage.getItem("spotter.v1")).activities.length > x, had0);
+      await j.waitForFunction(() => { const st = JSON.parse(localStorage.getItem("spotter.v1")); return st.activities.every((x) => !x._d) && st.blocks.some((b) => b._err); }, null, { timeout: 15000 });
+      const br = await jb();
+      check(br.group_block_id === gb0 && br._d && /Too many/.test(br._err || ""), "a plan the server turns away for another reason keeps its group link and waits to retry", JSON.stringify([br.group_block_id === gb0, br._d, br._err]));
+      check(n("select count(*) from activities") === a00 + 1 && n("select count(*) from block_changes") === c00, "the finished workout still reaches the server while that plan is stuck, and the plan's swaps wait with it");
+      await j.unroute("**/rest/v1/blocks*"); await j.evaluate(() => window.dispatchEvent(new Event("online"))); await synced();
+      check((await jb()).group_block_id === gb0 && n("select count(*) from block_changes") === c00 + 1 && n(`select count(*) from blocks where id='${bid}' and group_block_id is not null`) === 1, "once the server takes it again, the plan and its swaps go up with the group link intact");
+    }
     // 1. The author removes the shared plan while Jake has an unsent session on his phone
     await j.context().setOffline(true); await session();
     await tap(k, '[data-nav="friends"]'); await act(k, "frReload"); await act(k, "grPlans"); await act(k, "gbDropAsk"); await tap(k, '#sheet [data-act="gbDropDo"]');
