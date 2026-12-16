@@ -1,0 +1,65 @@
+// Fold and unfold in the middle of a task (iPhone Duo): the layout changes, nothing you were doing is lost.
+import { chromium, serveApp, phone, act, see, onboard, check, count, APP } from "./lib.mjs";
+const CLOSED = { width: 382, height: 678 }, OPEN = { width: 669, height: 951 }, SIDE = { width: 951, height: 669 };
+const browser = await chromium.launch();
+const app = await serveApp();
+let bad = 0;
+const ck = (c, label, d) => { try { check(c, label, d); } catch (e) { bad++; console.log(e.message); } };
+try {
+  const p = await phone(browser, "kevin", { width: CLOSED.width });
+  await p.setViewportSize(CLOSED);
+  await onboard(p, "Kevin", { plan: "block-2-hypertrophy-strength-lean" });
+  await act(p, "start"); await p.locator("#lift2").waitFor();
+  const order = () => p.evaluate(() => [...document.querySelectorAll(".tp-wrap .lift")].map((x) => x.id).join(","));
+  const before = await order();
+  const fold = async (size) => { await p.setViewportSize(size); await p.waitForTimeout(450); };
+  const paned = () => p.evaluate(() => !!document.querySelector(".tp-wrap .panes"));
+
+  // Typing a weight when the phone opens: nothing moves under the keyboard.
+  const w = p.locator('#lift2 input[data-f="weight"]').first();
+  await w.scrollIntoViewIfNeeded(); await w.click(); await w.fill("55");
+  await fold(OPEN);
+  ck(!(await paned()) && (await p.evaluate(() => document.activeElement && document.activeElement.dataset.f === "weight")), "unfolding while typing a weight does not move the page under you");
+  await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(450);
+  ck(await paned(), "leaving the field lays the open screen out in two panes");
+  ck((await p.locator('#lift2 input[data-f="weight"]').first().inputValue()) === "55", "the weight you typed is still there");
+  const r2 = await p.locator("#lift2").boundingBox();
+  ck(r2 && r2.y < OPEN.height && r2.y + r2.height > 0, "and the lift you were on is still on screen", JSON.stringify(r2));
+  const fold1 = await p.evaluate(() => [...document.querySelectorAll(".pane")].map((x) => Math.round(x.getBoundingClientRect().left) + "-" + Math.round(x.getBoundingClientRect().right)).join(" "));
+  ck(/^16-\d+ \d+-653$/.test(fold1) && fold1.split(" ").map((s) => s.split("-")).every(([a, b], i, all) => i === 0 || +a > 334 && +all[0][1] < 334), "the gap between the panes is on the fold", fold1);
+
+  // Same band, different size: no redraw.
+  await p.evaluate(() => { document.querySelector(".pane").dataset.mark = "1"; });
+  await fold({ width: 700, height: 951 });
+  ck(await p.evaluate(() => document.querySelector(".pane")?.dataset.mark === "1"), "resizing within the open band does not redraw");
+
+  // A sheet and the rest timer ride through a fold.
+  await act(p, "how", '[data-i="0"]'); await see(p, "Works");
+  await fold(CLOSED);
+  ck(await p.locator("#sheet").isVisible(), "an open sheet stays open when the phone closes");
+  await p.locator("#sheet [data-close]").first().click();
+  const w0 = p.locator('#lift0 .setrow.next input[data-f="weight"]');
+  if (!(await w0.inputValue())) { await w0.fill("40"); await w0.blur(); }
+  await act(p, "logSet", '[data-i="0"]'); await p.locator("#restchip button").first().waitFor();
+  const t0 = await p.locator("#restchip b").innerText();
+  await fold(OPEN);
+  ck(await p.locator("#restchip button").first().isVisible(), "the rest timer keeps running through an unfold", t0);
+  const rc = await p.locator("#restchip").boundingBox();
+  ck(rc.x > 334, "and sits in the right pane, off the fold", JSON.stringify(rc));
+
+  // Back to closed: one column again, in the original order; sideways open gives two columns for a session.
+  await fold(SIDE);
+  ck(await p.evaluate(() => document.querySelector(".tp-wrap").dataset.cols === "2"), "open sideways, a session uses two columns");
+  await fold(CLOSED);
+  ck(!(await paned()) && (await order()) === before, "closing again puts the lifts back in one column, in order");
+  ck((await p.locator('#lift2 input[data-f="weight"]').first().inputValue()) === "55", "and the typed weight survives the round trip");
+
+  // A filter picked on Plans survives an unfold.
+  await p.goto(APP + "#plans"); await p.locator('[data-act="planFocus"]').nth(2).click();
+  const on = await p.locator('[data-act="planFocus"].on').innerText();
+  await fold(OPEN);
+  ck((await p.locator('[data-act="planFocus"].on').innerText()) === on && (await paned()), "a plan filter you picked survives an unfold", on);
+  ck(p.errors.length === 0, "no page errors", p.errors.join(" | "));
+} finally { await browser.close(); app.close(); }
+console.log(`passed: ${count()}   failed: ${bad}`);
+process.exit(bad ? 1 : 0);

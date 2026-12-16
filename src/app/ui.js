@@ -1,6 +1,7 @@
 // Screens are plain functions that return HTML. Buttons carry data-act="name";
 // one click listener looks the name up in ACT and runs it. Same pattern as Tally.
 import { esc, TP, TG } from "./kit.js";
+import { panes, fillGrids, watchFold } from "./fold.js";
 export { esc, TP, TG };
 
 export const ACT = {};     // click handlers:  ACT.name = (data, element, event) => {}
@@ -28,8 +29,13 @@ export function render() {
   const app = document.getElementById("app");
   const y = scrollY;
   app.innerHTML = `<div class="tp-wrap${NO_NAV[R.name] ? " ckflow" : ""}">${view(R.params)}</div>` + (NO_NAV[R.name] ? "" : TG.nav(NAV, R.name));
+  panes(R.name);
+  fillGrids(app);
   scrollTo(0, y);
 }
+watchFold(() => R.name);
+// Sheets get the same tile-grid fix when they open.
+{ const open = TG.sheet; TG.sheet = function (html) { open.call(TG, html); const s = document.getElementById("sheet"); if (s) fillGrids(s); }; }
 addEventListener("popstate", () => {
   const name = (location.hash || "#today").slice(1);
   if (VIEWS[name]) { R.name = name; R.params = R.last[name] || {}; TG.closeSheet(); render(); }
