@@ -65,7 +65,7 @@ const measure = (FOLD) => {
     const p = getComputedStyle(el).position;
     if ((p === "fixed" || p === "sticky") && vis(el) && !el.closest(".bgfx") && !el.classList.contains("bgfx")) res.pinned.push(name(el) + " " + p);
   }
-  // The folded Duo's clock pill: right 84 px of the top 160, on the full 466-wide screen.
+  // The folded Duo's clock pill: right 84 px of the top 240, on the full 466-wide screen.
   res.pill = [];
   if (W === 466 && H > W) for (const el of document.querySelectorAll("body *")) {
     if (!vis(el) || el.closest(".bgfx")) continue;
@@ -73,8 +73,10 @@ const measure = (FOLD) => {
     const ctl = /^(BUTTON|INPUT|SELECT|TEXTAREA|A|IMG|SVG)$/i.test(el.tagName) || el.dataset.act;
     if (!own && !ctl) continue;
     const r = el.getBoundingClientRect();
-    if (r.right > W - 84 && r.top < 160 && r.bottom > 0) res.pill.push(name(el) + " " + Math.round(r.left) + "," + Math.round(r.top));
+    if (r.right > W - 84 && r.top < 240 && r.bottom > 0) res.pill.push(name(el) + " " + Math.round(r.left) + "," + Math.round(r.top));
   }
+  // Folded, the page itself runs full width (iOS reports an 84 right inset there; the page must not pad by it).
+  if (W === 466 && H > W) { const wr = document.querySelector(".tp-wrap"); res.wrapPad = wr ? parseFloat(getComputedStyle(wr).paddingRight) : null; }
   return res;
 };
 

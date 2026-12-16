@@ -18,7 +18,13 @@ try {
   const paned = () => p.evaluate(() => !!document.querySelector(".tp-wrap .panes"));
 
   const fin = await p.locator('[data-act="finishAsk"]').boundingBox();
-  ck(fin.x + fin.width <= 466 - 84, "folded, the Finish button stays left of the clock pill", JSON.stringify(fin));
+  const clear = (b) => b.x + b.width <= 466 - 84 || b.y >= 240;
+  ck(clear(fin) && fin.x >= 382, "folded, Finish moves into the strip under the clock pill", JSON.stringify(fin));
+  ck(await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".tp-wrap")).paddingRight) === 16), "and the page runs the full width");
+  await p.setViewportSize(OPEN); await p.waitForTimeout(450);
+  const finOpen = await p.locator('[data-act="finishAsk"]').boundingBox();
+  ck(await p.evaluate(() => !document.querySelector(".duorail") && !!document.querySelector('.top [data-act="finishAsk"]')), "open, Finish is back in the header", JSON.stringify(finOpen));
+  await p.setViewportSize(CLOSED); await p.waitForTimeout(450);
   // Typing a weight when the phone opens: nothing moves under the keyboard.
   const w = p.locator('#lift2 input[data-f="weight"]').first();
   await w.scrollIntoViewIfNeeded(); await w.click(); await w.fill("55");
@@ -57,7 +63,7 @@ try {
   await fold(CLOSED);
   ck(!(await paned()) && (await order()) === before, "closing again puts the lifts back in one column, in order");
   const fin2 = await p.locator('[data-act="finishAsk"]').boundingBox();
-  ck(fin2.x + fin2.width <= 466 - 84, "and Finish moves back out from under the pill");
+  ck(clear(fin2) && fin2.x >= 382, "and Finish goes back to the strip when it closes");
   ck((await p.locator('#lift2 input[data-f="weight"]').first().inputValue()) === "55", "and the typed weight survives the round trip");
 
   // A filter picked on Plans survives an unfold.

@@ -97,15 +97,34 @@ export function panes(name) {
   cols.forEach((p) => { if (!p.children.length) p.classList.add("empty"); });
 }
 
-/** Folded Duo: blocks that start in the top 160 px stay left of the clock pill (the header pads itself in CSS). */
+/** Folded Duo (466 wide, upright): iOS draws the clock in a pill down the right edge, about 84 wide and 235 tall.
+ *  The page runs the full width. The header's buttons move into a column in the strip under the pill, and only
+ *  blocks that start beside the pill or that column stop short of the strip. Unfolding or turning puts them back. */
+const PILL = 245;
 export function clearPill() {
   const wrap = document.querySelector("#app .tp-wrap");
   if (!wrap) return;
+  const top = wrap.querySelector(":scope > .top");
+  const old = wrap.querySelector(":scope > .duorail");
+  if (old) { if (top) [...old.children].forEach((b) => top.appendChild(b)); old.remove(); }
   const on = document.documentElement.hasAttribute("data-duo");
+  let zone = on ? PILL : 0;
+  if (on && top) {
+    const who = top.querySelector(":scope > .who"), after = [];
+    let seen = !who;
+    for (const c of [...top.children]) { if (c === who) { seen = true; continue; } if (seen) after.push(c); }
+    if (after.length) {
+      const rail = document.createElement("div");
+      rail.className = "duorail";
+      after.forEach((c) => rail.appendChild(c));
+      wrap.appendChild(rail);
+      zone = Math.max(zone, rail.getBoundingClientRect().bottom + scrollY + 8);
+    }
+  }
   for (const el of wrap.children) {
-    if (el.classList.contains("top") || el.id === "restchip") continue;
+    if (el.classList.contains("top") || el.classList.contains("duorail") || el.id === "restchip") continue;
     el.style.marginRight = "";
-    if (on && el.getBoundingClientRect().top + scrollY < 160) el.style.marginRight = "var(--duo-strip)";
+    if (on && el.getBoundingClientRect().top + scrollY < zone) el.style.marginRight = "var(--duo-strip)";
   }
 }
 

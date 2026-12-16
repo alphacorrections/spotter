@@ -358,12 +358,15 @@ label.tp-btn{cursor:pointer}
 
 /* ================================================================ Status bar and the folded Duo's clock pill
    The app runs under the status bar (black-translucent + viewport-fit=cover), so it gets all 466 points
-   folded. A solid strip backs the status bar on other iPhones. Folded, the clock is a pill down the right
-   edge (about 84 x 160): the header, the update bar and the first blocks stay left of it (fold.js, clearPill). */
+   folded. A solid strip backs the status bar on other iPhones. Folded upright, iOS draws the clock in a pill
+   down the right edge (about 84 x 235) and reports an 84 right inset: the page ignores that inset and runs
+   full width; the header buttons sit in a column in the strip under the pill (fold.js, clearPill). */
 :root{--duo-strip:0px}
 body::after{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--g1);z-index:44;pointer-events:none}
-@media (orientation:portrait){
-  .tp-wrap > .top{padding-right:max(env(safe-area-inset-right,0px),var(--duo-strip))}
-}
+html[data-duo] .tp-wrap{padding-right:16px;position:relative}
+html[data-duo] .tp-wrap > .top{padding-right:var(--duo-strip)}
+html[data-duo] .duorail{position:absolute;top:245px;right:0;width:var(--duo-strip);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:5}
+html[data-duo] .duorail .coachbtn{width:44px;padding:0;gap:0;justify-content:center;font-size:0}
+html[data-duo] .duorail .tp-btn{max-width:76px;padding:6px 8px;font-size:13px;line-height:1.15;white-space:normal;text-align:center}
 html[data-duo] .updbar{width:calc(100% - 28px - var(--duo-strip));left:calc(50% - var(--duo-strip) / 2)}
-html[data-duo] .tp-sheet .tp-sx{max-height:calc(100dvh - 172px)}
+html[data-duo] .tp-sheet .tp-sx{max-height:calc(100dvh - 250px)}
