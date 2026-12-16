@@ -5,7 +5,8 @@ import { chromium, serveApp, phone, act, see, state, onboard, logAll, fs, path, 
 
 const out = path.resolve(process.argv[2] || "/tmp/duo");
 export const SIZES = [
-  ["app-closed", 382, 678], ["app-closed-side", 594, 466], ["app-open", 669, 951], ["app-open-side", 951, 669], ["app-split", 469, 669],
+  ["app-closed", 466, 678], ["app-closed-382", 382, 678], ["app-closed-side", 678, 466], ["app-closed-side-594", 594, 466],
+  ["app-open", 669, 951], ["app-open-side", 951, 669], ["app-split", 469, 669],
   ["tab-closed", 382, 580], ["tab-closed-side", 594, 368], ["tab-open", 669, 867], ["tab-open-side", 951, 585],
 ];
 const SCREENS = ["today", "plans", "progress", "friends", "calendar", "coach", "eat", "prefs", "routines", "notify", "ask", "wear", "saved", "editor", "mobility", "log"];
@@ -64,6 +65,16 @@ const measure = (FOLD) => {
     const p = getComputedStyle(el).position;
     if ((p === "fixed" || p === "sticky") && vis(el) && !el.closest(".bgfx") && !el.classList.contains("bgfx")) res.pinned.push(name(el) + " " + p);
   }
+  // The folded Duo's clock pill: right 84 px of the top 160, on the full 466-wide screen.
+  res.pill = [];
+  if (W === 466 && H > W) for (const el of document.querySelectorAll("body *")) {
+    if (!vis(el) || el.closest(".bgfx")) continue;
+    const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 0);
+    const ctl = /^(BUTTON|INPUT|SELECT|TEXTAREA|A|IMG|SVG)$/i.test(el.tagName) || el.dataset.act;
+    if (!own && !ctl) continue;
+    const r = el.getBoundingClientRect();
+    if (r.right > W - 84 && r.top < 160 && r.bottom > 0) res.pill.push(name(el) + " " + Math.round(r.left) + "," + Math.round(r.top));
+  }
   return res;
 };
 
@@ -84,7 +95,7 @@ async function seed(browser) {
 }
 
 async function page(browser, w, h, ls) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, serviceWorkers: "block", reducedMotion: "reduce", hasTouch: true, isMobile: false });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, serviceWorkers: "block", reducedMotion: "reduce", hasTouch: true, isMobile: false, screen: { width: 466, height: 678 } });
   await ctx.addInitScript((ls) => { if (!sessionStorage.getItem("seeded")) { const o = JSON.parse(ls); for (const k in o) localStorage.setItem(k, o[k]); sessionStorage.setItem("seeded", 1); } }, ls);
   const p = await ctx.newPage();
   p.errors = []; p.on("pageerror", (e) => p.errors.push(e.message));

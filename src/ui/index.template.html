@@ -18,6 +18,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>
 /* Set the look before the first paint, so there is no flash. */
+/* The folded iPhone Duo: iOS draws the clock in a pill over the top right (84 x ~160) and may report no inset for it. */
+(function () { var d = document.documentElement, s = function () { var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duo = lo === 466 && hi === 678 && innerWidth === lo && innerHeight > innerWidth; d.style.setProperty('--duo-strip', duo ? '84px' : '0px'); if (duo) d.setAttribute('data-duo', ''); else d.removeAttribute('data-duo'); }; s(); addEventListener('resize', s); })();
 (function () { try { var u = JSON.parse(localStorage.getItem('spotter.ui') || '{}'), m = u.mode || 'dark'; if (m === 'auto') m = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; var d = document.documentElement; d.setAttribute('data-pal', u.pal || 'spotter'); d.setAttribute('data-theme', m); } catch (e) {} })();
 </script>
 <style>

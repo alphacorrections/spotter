@@ -1,13 +1,15 @@
 // Fold and unfold in the middle of a task (iPhone Duo): the layout changes, nothing you were doing is lost.
-import { chromium, serveApp, phone, act, see, onboard, check, count, APP } from "./lib.mjs";
-const CLOSED = { width: 382, height: 678 }, OPEN = { width: 669, height: 951 }, SIDE = { width: 951, height: 669 };
+import { chromium, serveApp, act, see, onboard, check, count, APP } from "./lib.mjs";
+const CLOSED = { width: 466, height: 678 }, OPEN = { width: 669, height: 951 }, SIDE = { width: 951, height: 669 };
 const browser = await chromium.launch();
 const app = await serveApp();
 let bad = 0;
 const ck = (c, label, d) => { try { check(c, label, d); } catch (e) { bad++; console.log(e.message); } };
 try {
-  const p = await phone(browser, "kevin", { width: CLOSED.width });
-  await p.setViewportSize(CLOSED);
+  // The Duo's screen always reads 466 x 678, open or closed; the app gets the full 466 folded.
+  const ctx = await browser.newContext({ viewport: CLOSED, screen: { width: 466, height: 678 }, deviceScaleFactor: 1, serviceWorkers: "block", reducedMotion: "reduce" });
+  const p = await ctx.newPage(); p.errors = []; p.on("pageerror", (e) => p.errors.push(e.message));
+  await p.goto(APP);
   await onboard(p, "Kevin", { plan: "block-2-hypertrophy-strength-lean" });
   await act(p, "start"); await p.locator("#lift2").waitFor();
   const order = () => p.evaluate(() => [...document.querySelectorAll(".tp-wrap .lift")].map((x) => x.id).join(","));
@@ -15,6 +17,8 @@ try {
   const fold = async (size) => { await p.setViewportSize(size); await p.waitForTimeout(450); };
   const paned = () => p.evaluate(() => !!document.querySelector(".tp-wrap .panes"));
 
+  const fin = await p.locator('[data-act="finishAsk"]').boundingBox();
+  ck(fin.x + fin.width <= 466 - 84, "folded, the Finish button stays left of the clock pill", JSON.stringify(fin));
   // Typing a weight when the phone opens: nothing moves under the keyboard.
   const w = p.locator('#lift2 input[data-f="weight"]').first();
   await w.scrollIntoViewIfNeeded(); await w.click(); await w.fill("55");
@@ -52,6 +56,8 @@ try {
   ck(await p.evaluate(() => document.querySelector(".tp-wrap").dataset.cols === "2"), "open sideways, a session uses two columns");
   await fold(CLOSED);
   ck(!(await paned()) && (await order()) === before, "closing again puts the lifts back in one column, in order");
+  const fin2 = await p.locator('[data-act="finishAsk"]').boundingBox();
+  ck(fin2.x + fin2.width <= 466 - 84, "and Finish moves back out from under the pill");
   ck((await p.locator('#lift2 input[data-f="weight"]').first().inputValue()) === "55", "and the typed weight survives the round trip");
 
   // A filter picked on Plans survives an unfold.

@@ -355,3 +355,15 @@ label.tp-btn{cursor:pointer}
 .tp-row.static:has(> .tick){position:relative}
 .tp-row.static:has(> .tick) > label.tp-t::before{content:"";position:absolute;inset:0}
 .tp-row.static:has(> .tick) > :not(label){position:relative;z-index:1}
+
+/* ================================================================ Status bar and the folded Duo's clock pill
+   The app runs under the status bar (black-translucent + viewport-fit=cover), so it gets all 466 points
+   folded. A solid strip backs the status bar on other iPhones. Folded, the clock is a pill down the right
+   edge (about 84 x 160): the header, the update bar and the first blocks stay left of it (fold.js, clearPill). */
+:root{--duo-strip:0px}
+body::after{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--g1);z-index:44;pointer-events:none}
+@media (orientation:portrait){
+  .tp-wrap > .top{padding-right:max(env(safe-area-inset-right,0px),var(--duo-strip))}
+}
+html[data-duo] .updbar{width:calc(100% - 28px - var(--duo-strip));left:calc(50% - var(--duo-strip) / 2)}
+html[data-duo] .tp-sheet .tp-sx{max-height:calc(100dvh - 172px)}

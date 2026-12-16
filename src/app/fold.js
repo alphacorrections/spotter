@@ -97,6 +97,18 @@ export function panes(name) {
   cols.forEach((p) => { if (!p.children.length) p.classList.add("empty"); });
 }
 
+/** Folded Duo: blocks that start in the top 160 px stay left of the clock pill (the header pads itself in CSS). */
+export function clearPill() {
+  const wrap = document.querySelector("#app .tp-wrap");
+  if (!wrap) return;
+  const on = document.documentElement.hasAttribute("data-duo");
+  for (const el of wrap.children) {
+    if (el.classList.contains("top") || el.id === "restchip") continue;
+    el.style.marginRight = "";
+    if (on && el.getBoundingClientRect().top + scrollY < 160) el.style.marginRight = "var(--duo-strip)";
+  }
+}
+
 /** Tile grids that fit as many as they can per row: stretch the last row so it is never half empty. */
 const GRIDS = ".tp-stats, .coachstats, .fgrid, .pals, .g2, .tiles";
 export function fillGrids(root = document) {
@@ -119,7 +131,7 @@ export function watchFold(getName) {
   let last = band(), wait = false, t;
   const typing = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
   const redo = () => {
-    fillGrids();
+    fillGrids(); clearPill();
     const b = band();
     if (b === last && !wait) return;
     if (typing()) { wait = true; return; }        // never move things under a keyboard; do it when you leave the field
@@ -129,7 +141,7 @@ export function watchFold(getName) {
     const seen = blocks.filter((el) => { const r = el.getBoundingClientRect(); return r.bottom > 8 && r.height > 0; }).sort((a, b) => (a.dataset.ord || 0) - (b.dataset.ord || 0))[0];
     const at = seen ? seen.getBoundingClientRect().top : 0, y = scrollY;
     panes(getName());
-    fillGrids();
+    fillGrids(); clearPill();
     if (seen && y > 0) scrollTo(0, Math.max(0, scrollY + seen.getBoundingClientRect().top - at));
     document.documentElement.dataset.band = b;
   };
