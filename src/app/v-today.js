@@ -142,7 +142,7 @@ VIEWS.today = () => {
   } else if (st.kind === "open") {
     const a = st.activity, n = a.efforts.filter((e) => e.kind === "work").length;
     hero = `<div class="glass hero tp-rise"><span class="shine"></span><div class="label">In progress</div><div class="heroT">${esc(a.title)}</div>
-      <div class="small muted">${n} set${n === 1 ? "" : "s"} logged so far. Everything is saved on this phone.</div>
+      <div class="small muted">${n} set${n === 1 ? "" : "s"} logged so far. Everything is saved on this phone.${(() => { const last = Math.max(0, ...a.efforts.map((e) => Date.parse(e.logged_at) || 0)); return last && Date.now() - last > 2 * 3600e3 ? ` <b>Your last set was ${esc(new Date(last).toLocaleString("en-US", { weekday: "long", hour: "numeric", minute: "2-digit" }))}.</b> Finish it and it's saved for then, not now.` : ""; })()}</div>
       <div class="flex mt"><button class="tp-btn big1" data-act="resume">${icon("play")} Resume</button><button class="tp-btn tp-ghost" data-act="cancelAsk">Cancel session</button></div></div>`;
   } else if (st.kind === "complete") {
     hero = `<div class="glass hero tp-rise"><span class="shine"></span><div class="label">Block complete</div><div class="heroT">${esc(b.title)}: done</div>

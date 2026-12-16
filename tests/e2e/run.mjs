@@ -296,6 +296,24 @@ try {
     await k.goto(APP + "#today"); await act(k, "cancelAsk"); await act(k, "discard");
     await setState(k, (st) => { const b = st.blocks.find((x) => x.status === "active"), sl = b.plan.sessions.flatMap((s) => s.slots).find((y) => y.key === st._lw.key); if (st._lw.load) sl.load = st._lw.load; else delete sl.load; if (st._lw.inc != null) sl.increment = st._lw.inc; delete st._lw; st.activities = st.activities.filter((x) => x.title !== "lw"); });
   }
+  { // Forgot to tap Finish yesterday: the session is saved for when the last set was, and today stays open
+    await k.goto(APP + "#today");
+    const p0 = (await state(k)).blocks.find((b) => b.status === "active").position;
+    await k.locator('[data-act="start"], [data-act="startNext"]').first().click(); await k.locator("#lift0").waitFor();
+    const w = k.locator('#lift0 input[data-f="weight"]').first(); if (await w.count() && !(await w.inputValue())) { await w.fill("40"); await w.blur(); }
+    await act(k, "logSet", '[data-i="0"]'); await k.locator("#restchip").waitFor(); await tap(k, '#restchip [data-act="restSkip"]');
+    const yday = new Date(Date.now() - 20 * 3600e3).toISOString();
+    const oid = (await state(k)).activities.find((x) => x.open).id;
+    await setState(k, (st, t) => { const a = st.activities.find((x) => x.open); a.started_at = new Date(Date.parse(t) - 10 * 60e3).toISOString(); a.efforts.forEach((e) => { e.logged_at = t; }); }, yday);
+    await k.goto(APP + "#today"); await see(k, "Your last set was");
+    await act(k, "resume"); await k.locator("#lift0").waitFor(); await act(k, "finishAsk"); await act(k, "finishDo"); await tap(k, "#sheet [data-close]");
+    const st = await state(k), fa = st.activities.find((x) => x.id === oid);
+    check(Math.abs(Date.parse(fa.ended_at) - (Date.parse(yday) + 5 * 60e3)) < 2000 && fa.duration_s < 3600, "a session finished hours after its last set is saved as ending just after that set", fa.ended_at + " " + fa.duration_s);
+    await k.goto(APP + "#today");
+    const txt = await k.locator("#app").innerText(), bl = (await state(k)).blocks.find((b) => b.status === "active");
+    check(!/Done for today/i.test(txt) && bl.last_done < new Date().toISOString().slice(0, 10), "and today isn't marked as done", bl.last_done + " | " + txt.slice(0, 160).replace(/\n/g, " "));
+    await setState(k, (st, a) => { st.activities = st.activities.filter((x) => x.id !== a.id); const b = st.blocks.find((x) => x.status === "active"); b.position = a.p; b.last_done = null; }, { id: fa.id, p: p0 });
+  }
   { // Skip a whole lift in a session, and skip a whole day from Today
     await k.goto(APP + "#today");
     const p0 = (await state(k)).blocks.find((b) => b.status === "active").position;

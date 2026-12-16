@@ -152,6 +152,12 @@ export function todayState() {
   for (let p0 = pos(b), n = 0; !p0.done && p0.entry.session && n < b.plan.rotation.length && S.activities.some((a) => a.block_id === b.id && a.week === p0.week && a.session_key === p0.entry.session && a.ended_at && counts(a)); p0 = pos(b), n++) { b.position += 1; touch(b); }
   let p = pos(b);
   if (p.done) return { kind: "complete", block: b };
+  if (b.last_done) {
+    // The day you last trained is the day your last plan session ended (it may have been fixed after the fact).
+    const ends = S.activities.filter((a) => a.block_id === b.id && a.ended_at && a.domain === "strength").map((a) => ymd(new Date(a.ended_at))).sort();
+    const real = ends[ends.length - 1];
+    if (real && real < b.last_done) { b.last_done = real; touch(b); }
+  }
   const since = b.last_done ? daysBetween(b.last_done, ymd()) : null;
   if (since === 0) {
     const next = nextSession(b);
@@ -326,8 +332,14 @@ export function unlog(a, effortId) {
   save();
 }
 
+/** When a session really ended: now, unless the last set was hours ago (you forgot to tap Finish). Then shortly after that set. */
+export function sessionEnd(a, now = Date.now()) {
+  const last = Math.max(0, ...(a.efforts || []).map((e) => Date.parse(e.logged_at) || 0));
+  return last && now - last > 2 * 3600e3 ? new Date(last + 5 * 60e3) : new Date(now);
+}
 export function finishSession(a, rating, note) {
-  a.ended_at = new Date().toISOString();
+  const end = sessionEnd(a);
+  a.ended_at = end.toISOString();
   a.duration_s = Math.max(0, Math.round((new Date(a.ended_at) - new Date(a.started_at)) / 1000));
   if (rating) a.checkin = { rating, note: null };
   a.note = note || null;
@@ -337,7 +349,7 @@ export function finishSession(a, rating, note) {
   if (b && b.status === "active") {
     const p = pos(b);
     if (p.entry.session === a.session_key) b.position += 1;
-    b.last_done = ymd();
+    b.last_done = ymd(end);
     if (pos(b).done) { b.status = "done"; b.finished_on = ymd(); }
     touch(b);
   }

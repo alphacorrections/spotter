@@ -1,1 +1,1 @@
-{"version": "2026.11.27.70", "note": "Fix: weight box shows on lifts you load even when the plan says body weight; no Down when switching between body weight and weight"}
+{"version": "2026.11.27.71", "note": "A session you forget to finish is saved for when you did it, not when you tap Finish"}
