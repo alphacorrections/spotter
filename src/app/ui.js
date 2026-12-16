@@ -28,7 +28,10 @@ export function render() {
   const view = VIEWS[R.name] || VIEWS.today;
   const app = document.getElementById("app");
   const y = scrollY;
+  document.querySelectorAll("body > #restchip").forEach((x) => x.remove());
   app.innerHTML = `<div class="tp-wrap${NO_NAV[R.name] ? " ckflow" : ""}">${view(R.params)}</div>` + (NO_NAV[R.name] ? "" : TG.nav(NAV, R.name));
+  // The rest timer is pinned to the screen: it lives on <body>, like sheets and toasts, so nothing in the page can make it scroll.
+  { const rc = app.querySelector("#restchip"); if (rc) document.body.appendChild(rc); }
   panes(R.name);
   fillGrids(app);
   clearPill();

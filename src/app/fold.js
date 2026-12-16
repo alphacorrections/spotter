@@ -121,10 +121,26 @@ export function clearPill() {
       zone = Math.max(zone, rail.getBoundingClientRect().bottom + scrollY + 8);
     }
   }
-  for (const el of wrap.children) {
+  for (const el of wrap.querySelectorAll("[data-pill]")) { el.style.maxWidth = ""; delete el.dataset.pill; }
+  if (!on) return;
+  // Cards stay full width. Only the rows inside them that sit beside the pill or the button column move left,
+  // so a card that starts up there looks like every other card once you are past its first lines.
+  const limit = innerWidth - parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--duo-strip")) - 6;
+  const block = (el) => { const d = getComputedStyle(el).display; return d !== "inline" && d !== "contents" && d !== "none"; };
+  const shift = (el) => { const r = el.getBoundingClientRect(), need = r.right - limit; if (need > 0) { el.style.maxWidth = `${Math.max(0, r.width - need)}px`; el.dataset.pill = 1; } };
+  const fit = (el, depth) => {
+    const r = el.getBoundingClientRect(), y0 = r.top + scrollY, y1 = r.bottom + scrollY;
+    if (y0 >= zone || r.right <= limit || !block(el)) return;
+    const kids = [...el.children].filter((c) => getComputedStyle(c).position !== "absolute" && getComputedStyle(c).position !== "fixed");
+    const s = getComputedStyle(el), row = /grid/.test(s.display) || (/flex/.test(s.display) && !/column/.test(s.flexDirection));
+    // A row of things (or a grid) moves as one piece; a stack of rows is looked at row by row.
+    const leaf = row || !kids.length || kids.some((c) => !block(c)) || /^(BUTTON|INPUT|SELECT|TEXTAREA|IMG|SVG)$/i.test(el.tagName);
+    if (y1 <= zone + 4 || depth >= 4 || leaf) shift(el);
+    else kids.forEach((c) => fit(c, depth + 1));
+  };
+  for (const el of [...wrap.children]) {
     if (el.classList.contains("top") || el.classList.contains("duorail") || el.id === "restchip") continue;
-    el.style.marginRight = "";
-    if (on && el.getBoundingClientRect().top + scrollY < zone) el.style.marginRight = "var(--duo-strip)";
+    fit(el, 0);
   }
 }
 
