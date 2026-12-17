@@ -132,7 +132,12 @@ export function clearPill() {
   // so a card that starts up there looks like every other card once you are past its first lines.
   const limit = innerWidth - parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--duo-strip")) - 6;
   const block = (el) => { const d = getComputedStyle(el).display; return d !== "inline" && d !== "contents" && d !== "none"; };
-  const shift = (el) => { const r = el.getBoundingClientRect(), need = r.right - limit; if (need > 0) { el.style.maxWidth = `${Math.max(0, r.width - need)}px`; el.dataset.pill = 1; } };
+  const shift = (el) => {
+    const r = el.getBoundingClientRect(), need = r.right - limit;
+    if (need <= 0) return;
+    const s = getComputedStyle(el), extra = s.boxSizing === "border-box" ? 0 : ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((a, k) => a + (parseFloat(s[k]) || 0), 0);
+    el.style.maxWidth = `${Math.max(0, r.width - need - extra)}px`; el.dataset.pill = 1;
+  };
   const fit = (el, depth) => {
     const r = el.getBoundingClientRect(), y0 = r.top + scrollY, y1 = r.bottom + scrollY;
     if (y0 >= zone || r.right <= limit || !block(el)) return;
@@ -186,6 +191,19 @@ export function watchFold(getName) {
     document.documentElement.dataset.band = b;
   };
   addEventListener("resize", () => { clearTimeout(t); t = setTimeout(redo, 250); });
+  // After a fold or turn iOS can keep the old height, so pinned bars (the rest timer) scroll with the page.
+  // Keep --ih at the real height and nudge the scroll position so iOS re-lays fixed things (Tally's fix).
+  const vh = () => {
+    document.documentElement.style.setProperty("--ih", innerHeight + "px");
+    if (typing()) return;
+    const x = scrollX, y = scrollY; scrollTo(x, y + 1); scrollTo(x, y);
+  };
+  const settle = () => [60, 350, 900].forEach((ms) => setTimeout(() => { vh(); clearPill(); }, ms));
+  addEventListener("orientationchange", settle); addEventListener("pageshow", settle);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) settle(); });
+  if (window.visualViewport) visualViewport.addEventListener("resize", () => document.documentElement.style.setProperty("--ih", innerHeight + "px"));
+  addEventListener("resize", settle);
+  vh();
   // iOS moved the folded Duo's status bar (top bar <-> right-hand pill): put the header buttons where they belong.
   addEventListener("duochange", () => { fillGrids(); clearPill(); });
   document.addEventListener("focusout", () => setTimeout(() => { if (wait && !typing()) redo(); }, 50));

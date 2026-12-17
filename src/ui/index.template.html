@@ -33,6 +33,7 @@
     var folded = innerWidth === 466 && innerHeight > innerWidth;
     var strip = duoPhone && top < 20 && (right >= 40 || folded);
     d.style.setProperty("--duo-strip", strip ? Math.max(84, Math.round(right)) + "px" : "0px");
+    if (duoPhone) d.setAttribute("data-duophone", ""); else d.removeAttribute("data-duophone");
     if (strip) d.setAttribute("data-duo", ""); else d.removeAttribute("data-duo");
     var changed = was !== null && was !== strip;
     was = strip;

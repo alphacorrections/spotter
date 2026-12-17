@@ -370,6 +370,10 @@ label.tp-btn{cursor:pointer}
    full width; the header buttons sit in a column in the strip under the pill (fold.js, clearPill). */
 :root{--duo-strip:0px}
 body::after{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--g1);z-index:44;pointer-events:none}
+/* On the Duo the clock is a pill, never a full-width bar: a backing strip shows as a dark band across the top. */
+html[data-duophone] body::after{display:none}
+/* iOS can keep a stale height after a fold or turn; fold.js keeps --ih at the real one. */
+.tp-page{min-height:max(100dvh,var(--ih,0px))}
 html[data-duo] .tp-wrap{padding-right:16px;position:relative}
 html[data-duo] .tp-wrap > .top{padding-right:var(--duo-strip)}
 html[data-duo] .duorail{position:absolute;top:245px;right:0;width:var(--duo-strip);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:5}

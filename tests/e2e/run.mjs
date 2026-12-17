@@ -853,7 +853,8 @@ try {
     // Fix a logged cardio session: from Today's Cardio row, and from Progress, History.
     await tap(k, '[data-act="actOpen"]'); await tap(k, '#sheet [data-act="actEdit"]');
     await k.fill("#aemin", "45"); await k.fill("#aedist", "4"); await tap(k, '#sheet [data-act="aeZone"][data-v="4"]'); await k.fill("#aenote", "Felt good"); await tap(k, '#sheet [data-act="actSave"]');
-    const ed = (await state(k)).activities.filter((x) => x.domain === "cardio").slice(-1)[0];
+    // Today's Cardio row opens today's latest session by start time (another test may have seeded one later today).
+    const ed = (await state(k)).activities.filter((x) => x.domain === "cardio" && !x.open && new Date(x.started_at).toDateString() === new Date().toDateString()).sort((a, b) => a.started_at.localeCompare(b.started_at)).slice(-1)[0];
     check(ed.duration_s === 2700 && ed.efforts[0].duration_s === 2700 && ed.efforts[0].hr_zone === 4 && ed.efforts[0].distance_m > 3900 && ed.note === "Felt good" && ed._d === 1, "a logged cardio session can be edited: minutes, distance, effort and note", JSON.stringify([ed.duration_s, ed.efforts[0]]).slice(0, 200));
     await k.goto(APP + "#progress"); await see(k, "History"); await tap(k, '[data-act="histKind"][data-v="cardio"]');
     const rowsN = await k.locator('[data-act="actOpen"]').count(), cardN = (await state(k)).activities.filter((x) => x.domain === "cardio" && !x.open).length;
