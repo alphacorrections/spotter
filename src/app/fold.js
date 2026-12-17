@@ -8,7 +8,7 @@
 export const band = (w = innerWidth) => (w < 640 ? 0 : w < 760 ? 1 : 2);
 const COLS = [1, 2, 3];
 // Screens whose cards need more than a third of the open-sideways screen: a month of 44-wide days, a lift card with its steppers.
-const MAXCOLS = { calendar: 2, log: 2 };
+const MAXCOLS = { calendar: 2, log: 2, plans: 2 };
 // Blocks that stay where they are: things pinned to the screen, and spacers for them.
 const STAY = (el) => el.classList.contains("top") || el.id === "restchip" || el.classList.contains("restspace");
 // Blocks that belong with the one before them: a section's content with its heading, an open day with its day.
@@ -44,7 +44,12 @@ const PLACE = {
   today(us, n) {
     const wk = us.findIndex((u) => u.els[0].classList.contains("tp-sect") && u.els.some((e) => e.classList.contains("wkstrip")));
     if (wk < 0) return book(us, n);
-    return us.map((u, i) => (i === wk ? 1 : n === 3 && i > wk ? 2 : 0));
+    // What to do now in the first column, the week beside it; everything after goes to the shortest column.
+    const hs = new Array(n).fill(0);
+    return us.map((u, i) => {
+      const c = i < wk ? 0 : i === wk ? 1 : hs.indexOf(Math.min(...hs));
+      hs[c] += u.h; return c;
+    });
   },
   // A session: lifts across the panes in order, 1 | 2, 3 | 4, so the one you are on is near the top.
   log(us, n) {
@@ -107,7 +112,7 @@ export function clearPill() {
   const top = wrap.querySelector(":scope > .top");
   const old = wrap.querySelector(":scope > .duorail");
   if (old) { if (top) [...old.children].forEach((b) => top.appendChild(b)); old.remove(); }
-  const on = document.documentElement.hasAttribute("data-duo");
+  const on = window.duoCheck ? window.duoCheck() : document.documentElement.hasAttribute("data-duo");
   let zone = on ? PILL : 0;
   if (on && top) {
     const who = top.querySelector(":scope > .who"), after = [];
@@ -145,7 +150,7 @@ export function clearPill() {
 }
 
 /** Tile grids that fit as many as they can per row: stretch the last row so it is never half empty. */
-const GRIDS = ".tp-stats, .coachstats, .fgrid, .pals, .g2, .tiles";
+const GRIDS = ".tp-stats, .coachstats, .fgrid, .pals, .g2, .tiles, .wkstrip";
 export function fillGrids(root = document) {
   for (const g of root.querySelectorAll(GRIDS)) {
     const kids = [...g.children].filter((k) => !k.hidden && getComputedStyle(k).display !== "none");
