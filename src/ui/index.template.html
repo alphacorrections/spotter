@@ -18,8 +18,26 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>
 /* Set the look before the first paint, so there is no flash. */
-/* The folded iPhone Duo: iOS draws the clock in a pill over the top right (84 x ~160) and may report no inset for it. */
-(function () { var d = document.documentElement, s = function () { var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duo = lo === 466 && hi === 678 && innerWidth === lo && innerHeight > innerWidth; d.style.setProperty('--duo-strip', duo ? '84px' : '0px'); if (duo) d.setAttribute('data-duo', ''); else d.removeAttribute('data-duo'); }; s(); addEventListener('resize', s); })();
+/* The folded iPhone Duo (466 x 678 upright). iOS draws its status bar one of two ways there: across the top like any
+   iPhone (it then reports a top inset), or as a tall pill down the right edge (about 84 x 235; top inset 0). Only the pill
+   needs the page to work around it, so data-duo is set for the pill only. A probe reads the insets and re-checks when
+   iOS switches; fold.js listens for "duochange". */
+(function () {
+  var d = document.documentElement, p = document.createElement("div"), was = null;
+  p.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 0";
+  d.appendChild(p);
+  var s = function () {
+    var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height);
+    var folded = lo === 466 && hi === 678 && innerWidth === lo && innerHeight > innerWidth;
+    var top = parseFloat(getComputedStyle(p).paddingTop) || 0, pill = folded && top < 20;
+    d.style.setProperty("--duo-strip", pill ? "84px" : "0px");
+    if (pill) d.setAttribute("data-duo", ""); else d.removeAttribute("data-duo");
+    if (was !== null && was !== pill) dispatchEvent(new Event("duochange"));
+    was = pill;
+  };
+  s(); addEventListener("resize", s); addEventListener("pageshow", s); document.addEventListener("visibilitychange", s);
+  if (window.ResizeObserver) new ResizeObserver(s).observe(p);
+})();
 (function () { try { var u = JSON.parse(localStorage.getItem('spotter.ui') || '{}'), m = u.mode || 'dark'; if (m === 'auto') m = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; var d = document.documentElement; d.setAttribute('data-pal', u.pal || 'spotter'); d.setAttribute('data-theme', m); } catch (e) {} })();
 </script>
 <style>

@@ -181,6 +181,8 @@ export function watchFold(getName) {
     document.documentElement.dataset.band = b;
   };
   addEventListener("resize", () => { clearTimeout(t); t = setTimeout(redo, 250); });
+  // iOS moved the folded Duo's status bar (top bar <-> right-hand pill): put the header buttons where they belong.
+  addEventListener("duochange", () => { fillGrids(); clearPill(); });
   document.addEventListener("focusout", () => setTimeout(() => { if (wait && !typing()) redo(); }, 50));
   document.documentElement.dataset.band = last;
 }
