@@ -40,16 +40,13 @@ function book(us, n) {
 
 // Screen by screen, which column each unit goes in. Anything not listed reads like a book.
 const PLACE = {
-  // Today: what to do now on the left; the week and its lifts beside it.
+  // Today: what to do now on the left, with that day's lifts under it (Kevin, Dec 20). Coach, the week, cardio and
+  // "Also today" go on the right in reading order. With three columns: Coach and the week, then everything else.
   today(us, n) {
-    const wk = us.findIndex((u) => u.els[0].classList.contains("tp-sect") && u.els.some((e) => e.classList.contains("wkstrip")));
-    if (wk < 0) return book(us, n);
-    // What to do now in the first column, the week beside it; everything after goes to the shortest column.
-    const hs = new Array(n).fill(0);
-    return us.map((u, i) => {
-      const c = i < wk ? 0 : i === wk ? 1 : hs.indexOf(Math.min(...hs));
-      hs[c] += u.h; return c;
-    });
+    const d = us.findIndex((u) => u.detail), hero = us.findIndex((u) => u.els[0].classList.contains("hero"));
+    if (d < 0 || hero < 0) return book(us, n);
+    const overview = (u) => u.els[0].classList.contains("coachcard") || u.els.some((e) => e.classList.contains("wkstrip"));
+    return us.map((u, i) => (u.detail || i <= hero ? 0 : n === 2 || overview(u) ? 1 : 2));
   },
   // A session: lifts across the panes in order, 1 | 2, 3 | 4, so the one you are on is near the top.
   log(us, n) {
@@ -89,6 +86,14 @@ export function panes(name) {
   if (name === "editor") {
     const i = us.findIndex((u) => u.els.some((e) => e.classList.contains("edopen")));
     if (i >= 0) { const u = us[i], at = u.els.findIndex((e) => e.classList.contains("edopen")); us.splice(i, 1, { els: u.els.slice(0, at) }, { els: u.els.slice(at), split: 1 }); }
+  }
+  // Today: the day's lift list leaves the week section so it can sit under the hero.
+  if (name === "today") {
+    const i = us.findIndex((u) => u.els.some((e) => e.classList.contains("wkdetail")));
+    if (i >= 0) {
+      const u = us[i], at = u.els.findIndex((e) => e.classList.contains("wkdetail"));
+      us.splice(i, 1, ...[{ els: u.els.slice(0, at) }, { els: [u.els[at]], detail: 1 }, { els: u.els.slice(at + 1) }].filter((x) => x.els.length));
+    }
   }
   us.forEach((u) => { u.h = u.els.reduce((a, e) => a + e.getBoundingClientRect().height, 0) + 14; });
   const where = (PLACE[name] || book)(us, n);

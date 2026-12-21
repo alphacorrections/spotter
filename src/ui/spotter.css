@@ -269,6 +269,9 @@ label.tp-btn{cursor:pointer}
 /* In a pane the week is tiles that wrap (no cut-off day), and a section's links sit on their own line under its name. */
 .tp-wrap.paned .wkstrip{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));overflow:visible;margin:0;padding:2px 0 4px}
 .tp-wrap.paned .wkday{width:auto}
+/* The day's lift list: its label shows only in panes, where the list sits under the hero instead of under the day tiles. */
+.wkdetail > .wkdetailh{display:none}
+.tp-wrap.paned .wkdetail > .wkdetailh{display:flex;margin-top:4px}
 .tp-wrap.paned .tp-sect:has(> button) > span:first-child{flex:1 0 100%}
 .tp-wrap.paned .tp-sect:has(> button) > .sp{display:none}
 .tp-wrap.paned .tp-sect:has(> button) > button{margin-left:0}
