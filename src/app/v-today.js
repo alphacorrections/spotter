@@ -69,7 +69,7 @@ function alsoToday() {
   const today = ymd(), steps = stepsByDay().find(([d]) => d === today)?.[1] || 0, goal = stepGoal();
   const done = (domain) => finished(domain).some((a) => ymd(new Date(a.started_at)) === today);
   const r = suggestRoutine(), t = suggestTry(), toTry = S.saved.filter((l) => !l.tried_on).length;
-  return sect("Also today") + `<div class="glass">` +
+  return sect("Also today").replace('class="tp-sect"', 'class="tp-sect alsotoday"') + `<div class="glass">` +
     row({ tile: icon("steps"), title: steps ? `${steps.toLocaleString()} steps` : "Log your steps", sub: `Target ${goal.toLocaleString()}, based on what you actually walk`, act: "logWalk",
       right: steps >= goal ? pill("Hit", "ok") : "" }) +
     row({ tile: icon("stretch"), title: r.title, sub: `${r.minutes} min mobility · ${r.why}`, act: "goRoutines", right: done("mobility") ? pill("Done", "ok") : "" }) +

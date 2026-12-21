@@ -40,13 +40,19 @@ function book(us, n) {
 
 // Screen by screen, which column each unit goes in. Anything not listed reads like a book.
 const PLACE = {
-  // Today: what to do now on the left, with that day's lifts under it (Kevin, Dec 20). Coach, the week, cardio and
-  // "Also today" go on the right in reading order. With three columns: Coach and the week, then everything else.
+  // Today (Kevin, Dec 20). Two panes: left is what to do now, that day's lifts, then "Also today"; right is the
+  // week, then Coach, cardio and the rest. Three columns: the session; the week and Coach; everything else.
   today(us, n) {
     const d = us.findIndex((u) => u.detail), hero = us.findIndex((u) => u.els[0].classList.contains("hero"));
     if (d < 0 || hero < 0) return book(us, n);
-    const overview = (u) => u.els[0].classList.contains("coachcard") || u.els.some((e) => e.classList.contains("wkstrip"));
-    return us.map((u, i) => (u.detail || i <= hero ? 0 : n === 2 || overview(u) ? 1 : 2));
+    const week = (u) => u.els.some((e) => e.classList.contains("wkstrip")), coach = (u) => u.els[0].classList.contains("coachcard");
+    const also = (u) => u.els[0].classList.contains("alsotoday");
+    return us.map((u, i) => {
+      if (week(u)) u.rank = -1;                       // the week heads its column, above Coach
+      if (u.detail || i <= hero) return 0;
+      if (n === 2) return also(u) ? 0 : 1;
+      return week(u) || coach(u) ? 1 : 2;
+    });
   },
   // A session: lifts across the panes in order, 1 | 2, 3 | 4, so the one you are on is near the top.
   log(us, n) {
@@ -102,7 +108,9 @@ export function panes(name) {
   const cols = Array.from({ length: n }, () => { const p = document.createElement("div"); p.className = "pane"; box.appendChild(p); return p; });
   const first = items[0];
   wrap.insertBefore(box, first);
-  us.forEach((u, i) => u.els.forEach((el) => cols[Math.min(where[i], n - 1)].appendChild(el)));
+  // Units go in reading order, except where a screen ranks one ahead of the others in its column.
+  us.map((u, i) => i).sort((a, b) => (us[a].rank || 0) - (us[b].rank || 0) || a - b)
+    .forEach((i) => us[i].els.forEach((el) => cols[Math.min(where[i], n - 1)].appendChild(el)));
   // An empty pane is dropped from the right, so nothing ends up centred on the fold.
   cols.forEach((p) => { if (!p.children.length) p.classList.add("empty"); });
 }
