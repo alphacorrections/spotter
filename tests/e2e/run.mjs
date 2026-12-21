@@ -314,6 +314,36 @@ try {
     check(!/Done for today/i.test(txt) && bl.last_done < new Date().toISOString().slice(0, 10), "and today isn't marked as done", bl.last_done + " | " + txt.slice(0, 160).replace(/\n/g, " "));
     await setState(k, (st, a) => { st.activities = st.activities.filter((x) => x.id !== a.id); const b = st.blocks.find((x) => x.status === "active"); b.position = a.p; b.last_done = null; }, { id: fa.id, p: p0 });
   }
+  { // On a normal phone, a resize (Safari's toolbar collapsing while you scroll) never moves the page
+    await k.goto(APP + "#today"); await k.waitForTimeout(1300);   // let the page-load settle (pageshow) finish first
+    await k.evaluate(() => { window.__scrolls = 0; const s = window.scrollTo.bind(window); window.scrollTo = (...a) => { window.__scrolls++; return s(...a); }; });
+    const vp = k.viewportSize();
+    await k.setViewportSize({ width: vp.width, height: vp.height - 60 }); await k.waitForTimeout(300);
+    await k.setViewportSize(vp); await k.waitForTimeout(1300);
+    check((await k.evaluate(() => window.__scrolls)) === 0 && !(await k.evaluate(() => document.documentElement.hasAttribute("data-duophone"))), "on a normal phone a resize causes no scroll nudge", String(await k.evaluate(() => window.__scrolls)));
+  }
+  { // The last session of a block, finished a day late: the block is done on the day the session really ended
+    await k.goto(APP + "#today");
+    const orig = JSON.stringify((await state(k)).blocks.find((b) => b.status === "active"));
+    await setState(k, (st) => {
+      const b = st.blocks.find((x) => x.status === "active"), rot = b.plan.rotation, len = rot.length;
+      if (!rot[len - 1].session) rot[len - 1] = JSON.parse(JSON.stringify(rot.find((e) => e.session)));
+      b.position = b.plan.weeks * len - 1; b.last_done = null;
+    });
+    await k.goto(APP + "#today");
+    await k.locator('[data-act="start"], [data-act="startNext"]').first().click(); await k.locator("#lift0").waitFor();
+    const w = k.locator('#lift0 input[data-f="weight"]').first(); if (await w.count() && !(await w.inputValue())) { await w.fill("40"); await w.blur(); }
+    await act(k, "logSet", '[data-i="0"]'); await k.locator("#restchip").waitFor(); await tap(k, '#restchip [data-act="restSkip"]');
+    const yday = new Date(Date.now() - 20 * 3600e3).toISOString();
+    const oid = (await state(k)).activities.find((x) => x.open).id;
+    await setState(k, (st, t) => { const a = st.activities.find((x) => x.open); a.started_at = new Date(Date.parse(t) - 10 * 60e3).toISOString(); a.efforts.forEach((e) => { e.logged_at = t; }); }, yday);
+    await k.goto(APP + "#today"); await act(k, "resume"); await k.locator("#lift0").waitFor(); await act(k, "finishAsk"); await act(k, "finishDo");
+    await k.waitForTimeout(400); await k.locator("#sheet [data-close]").first().click().catch(() => {});
+    const bd = (await state(k)).blocks.find((b) => b.id === JSON.parse(orig).id);
+    const yLocal = await k.evaluate((t) => { const d = new Date(Date.parse(t) + 5 * 60e3); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }, yday);
+    check(bd.status === "done" && bd.finished_on === yLocal && bd.last_done === yLocal, "a block whose last session is finished a day late is done on the day that session ended", JSON.stringify([bd.status, bd.finished_on, bd.last_done, yLocal]));
+    await setState(k, (st, a) => { st.activities = st.activities.filter((x) => x.id !== a.id); const i = st.blocks.findIndex((x) => x.id === a.b.id); st.blocks[i] = Object.assign(a.b, { _d: 1 }); }, { id: oid, b: JSON.parse(orig) });
+  }
   { // Skip a whole lift in a session, and skip a whole day from Today
     await k.goto(APP + "#today");
     const p0 = (await state(k)).blocks.find((b) => b.status === "active").position;
@@ -1017,6 +1047,31 @@ try {
     check(refused && refused._d === 1 && /check constraint/.test(refused._err || "") && /1 session could not sync/.test(await k.locator("#app").innerText()), "the refused session stays on the phone, unsent, and Settings says so");
     await k.unroute("**/rest/v1/activities?**");
     await setState(k, (st) => { st.activities = st.activities.filter((a) => a.title !== "Refused row"); });
+    { // An edit made while that session is uploading is not lost: it goes up on the next sync and stays on the phone
+      const target = (await state(k)).activities.find((a) => !a.open && a.pushed && a.domain === "strength" && !a._d);
+      let release, held = new Promise((r) => { release = r; }), started, seen = new Promise((r) => { started = r; });
+      await k.route("**/rest/v1/activities?**", async (route) => {
+        const body = route.request().method() === "POST" ? JSON.parse(route.request().postData() || "[]") : [];
+        if (body[0] && body[0].id === target.id && body[0].note === "Note one") { started(); await held; }
+        return route.continue();
+      });
+      const editNote = async (text) => {
+        await k.goto(APP + "#progress"); await tap(k, `[data-act="actOpen"][data-id="${target.id}"]`); await act(k, "actEdit");
+        await k.fill("#aenote", text); await act(k, "actSave");
+      };
+      await editNote("Note one");
+      await k.goto(APP + "#prefs"); await act(k, "syncTap");
+      await seen;                                    // the upload with "Note one" is in flight
+      await editNote("Note two");
+      release();
+      let up = "";
+      for (let i = 0; i < 20 && up !== "Note two"; i++) { await k.waitForTimeout(500); up = String(await sql(`select coalesce(note, '') from public.activities where id = '${target.id}'`)).trim(); }
+      await k.unroute("**/rest/v1/activities?**");
+      await k.goto(APP + "#prefs"); await act(k, "syncTap"); await k.waitForTimeout(1500);
+      const mine = (await state(k)).activities.find((a) => a.id === target.id);
+      up = String(await sql(`select coalesce(note, '') from public.activities where id = '${target.id}'`)).trim();
+      check(up === "Note two" && mine.note === "Note two" && !mine._d, "an edit made while that session was uploading reaches the server and stays on the phone", JSON.stringify([up, mine.note, mine._d]));
+    }
     await k.goto(APP + "#today");
     // ---- Profile picture
     await k.goto(APP + "#prefs"); await tap(k, '[data-act="setPage"][data-p="profile"]');

@@ -350,7 +350,7 @@ export function finishSession(a, rating, note) {
     const p = pos(b);
     if (p.entry.session === a.session_key) b.position += 1;
     b.last_done = ymd(end);
-    if (pos(b).done) { b.status = "done"; b.finished_on = ymd(); }
+    if (pos(b).done) { b.status = "done"; b.finished_on = ymd(end); }
     touch(b);
   }
 }
@@ -371,7 +371,7 @@ export function swapNow(a, item, toId, scope, reason) {
   // Pain means this lift should not come back by itself, in this block or the next.
   if (reason === "pain" && !S.me.no_go.some((n) => n.exercise_id === from)) {
     S.me.no_go.push({ exercise_id: from, reason: "pain", since: ymd() });
-    S.me._d = 1;
+    S.me._d = (S.me._d || 0) + 1;
   }
   save();
 }

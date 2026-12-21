@@ -56,8 +56,9 @@ export function replaceState(next) {
   Object.assign(S, blank(), next);
   saveNow();
 }
-export function touch(row) { row._d = 1; save(); return row; }
-export function touchMe() { S.me._d = 1; save(); }
+// _d counts edits, so an upload in flight can tell whether the row changed again while it was sending.
+export function touch(row) { row._d = (row._d || 0) + 1; save(); return row; }
+export function touchMe() { S.me._d = (S.me._d || 0) + 1; save(); }
 
 export function uid() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();

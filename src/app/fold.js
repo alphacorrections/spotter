@@ -202,7 +202,10 @@ export function watchFold(getName) {
   addEventListener("orientationchange", settle); addEventListener("pageshow", settle);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) settle(); });
   if (window.visualViewport) visualViewport.addEventListener("resize", () => document.documentElement.style.setProperty("--ih", innerHeight + "px"));
-  addEventListener("resize", settle);
+  // Only the Duo needs the nudge on resize. Elsewhere (Safari's toolbar collapsing while you scroll fires resize)
+  // a scrollTo would cut off momentum scrolling, so just keep --ih current.
+  const duo = () => document.documentElement.hasAttribute("data-duophone");
+  addEventListener("resize", () => { if (duo()) settle(); else document.documentElement.style.setProperty("--ih", innerHeight + "px"); });
   vh();
   // iOS moved the folded Duo's status bar (top bar <-> right-hand pill): put the header buttons where they belong.
   addEventListener("duochange", () => { fillGrids(); clearPill(); });

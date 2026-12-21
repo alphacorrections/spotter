@@ -11,7 +11,8 @@ const BLOCK_COLS = ["id", "program_id", "program_slug", "group_block_id", "title
 const PRIVATE_COLS = ["units", "days_per_week", "session_minutes", "equipment", "no_go", "increments", "sex_for_estimate", "birth_year", "height_cm", "activity_level", "settings"];
 // Efforts must all carry the same keys in one request, so missing ones go up as null.
 const pick = (row, cols, extra) => Object.assign(Object.fromEntries(cols.map((c) => [c, row[c] === undefined ? null : row[c]])), extra);
-const clean = (rows) => rows.forEach((r) => { delete r._d; r.pushed = 1; });
+// Only clear a row's edit mark if it wasn't edited again while its upload was in flight (_d counts edits).
+const clean = (rows, vers) => rows.forEach((r, i) => { r.pushed = 1; if (!vers || r._d === vers[i]) delete r._d; });
 
 export const SYNC = { busy: false, queued: false, listeners: [] };
 function emit() { SYNC.listeners.forEach((fn) => fn()); }
@@ -28,53 +29,56 @@ async function push() {
   const uid = CLOUD.uid();
   const me = S.me;
   if (me._d && me.display_name) {
+    const v = me._d;
     await CLOUD.upsert("profiles", [{ id: uid, display_name: me.display_name, avatar: me.avatar || null }]);
     await CLOUD.upsert("profile_private", [pick(me, PRIVATE_COLS, { user_id: uid })], "user_id");
-    delete me._d;
+    if (me._d === v) delete me._d;
   }
-  let dirty = S.exercises.filter((x) => x._d);
+  let dirty = S.exercises.filter((x) => x._d), vers = dirty.map((r) => r._d);
   if (dirty.length) {
     await CLOUD.upsert("exercises", dirty.map((x) => ({
       id: x.id, name: x.name, domain: x.domain || "strength", source: "user", owner_id: uid, equipment: x.equipment || null,
       primary_muscles: x.primary_muscles || [], region: x.region || null, load_type: x.load_type || "external", measure: x.measure || "reps",
     })));
-    clean(dirty);
+    clean(dirty, vers);
   }
-  dirty = S.programs.filter((x) => x._d);
+  dirty = S.programs.filter((x) => x._d); vers = dirty.map((r) => r._d);
   if (dirty.length) {
     await CLOUD.upsert("programs", dirty.map((p) => ({ id: p.id, slug: p.slug, version: p.version || 1, owner_id: uid, title: p.title, focus: p.focus, weeks: p.weeks, days_per_week: p.days_per_week, template: p.template })));
-    clean(dirty);
+    clean(dirty, vers);
   }
-  dirty = S.blocks.filter((x) => x._d);
+  dirty = S.blocks.filter((x) => x._d); vers = dirty.map((r) => r._d);
   if (dirty.length) {
     const row = (b) => pick(b, BLOCK_COLS, { user_id: uid }), refused = (e) => e && e.status >= 400 && e.status < 500 && e.status !== 401;
     // The only refusals that mean "the group plan this was joined to is gone": the access rule, or the link pointing at nothing.
     const linkGone = (e) => e && (e.code === "42501" || e.code === "23503");
-    try { await CLOUD.upsert("blocks", dirty.map(row)); clean(dirty); dirty.forEach((b) => { delete b._err; }); }
+    try { await CLOUD.upsert("blocks", dirty.map(row)); clean(dirty, vers); dirty.forEach((b) => { delete b._err; }); }
     catch (e) {
       if (!refused(e)) throw e;
       // The server refused the batch. Send the plans one at a time, so one bad plan can't hold up everything after it.
       for (const b of dirty) {
-        try { await CLOUD.upsert("blocks", [row(b)]); clean([b]); delete b._err; }
+        const v = b._d;
+        try { await CLOUD.upsert("blocks", [row(b)]); clean([b], [v]); delete b._err; }
         catch (e1) {
           if (!refused(e1)) throw e1;
           // The group plan it was joined to is gone (removed, or you left the group): keep the plan, drop the link.
           // Any other refusal (too many requests, a timeout, a bad row) keeps the link; the plan stays unsent and tries again next sync.
           let err = e1;
-          if (b.group_block_id && linkGone(e1)) { b.group_block_id = null; try { await CLOUD.upsert("blocks", [row(b)]); clean([b]); delete b._err; err = null; } catch (e2) { if (!refused(e2)) throw e2; err = e2; } }
+          if (b.group_block_id && linkGone(e1)) { b.group_block_id = null; const v2 = b._d; try { await CLOUD.upsert("blocks", [row(b)]); clean([b], [v2]); delete b._err; err = null; } catch (e2) { if (!refused(e2)) throw e2; err = e2; } }
           if (err) b._err = String(err.message || err).slice(0, 200);
         }
       }
     }
   }
   // A swap belongs to a plan. If that plan hasn't reached the server yet, its swaps wait with it.
-  dirty = S.changes.filter((x) => x._d && !S.blocks.some((b) => b.id === x.block_id && b._d));
+  dirty = S.changes.filter((x) => x._d && !S.blocks.some((b) => b.id === x.block_id && b._d)); vers = dirty.map((r) => r._d);
   if (dirty.length) try {
     await CLOUD.upsert("block_changes", dirty.map((c) => ({ id: c.id, block_id: c.block_id, user_id: uid, slot_key: c.slot_key, from_exercise: c.from_exercise, to_exercise: c.to_exercise, scope: c.scope, reason: c.reason, note: c.note || null, changed_at: c.changed_at })));
-    clean(dirty);
+    clean(dirty, vers);
   } catch (e) { if (!e || !e.status || e.status >= 500 || e.status === 401) throw e; /* refused: they stay unsent, and sessions still go up */ }
   // Sessions go up once they are finished. One still open stays on the phone.
   for (const a of S.activities.filter((x) => x._d && !x.open)) {
+    const v = a._d;
     try {
     await CLOUD.upsert("activities", [pick(a, ACTIVITY_COLS, { user_id: uid, source: a.source || "manual" })]);
     const efforts = (a.efforts || []).map((e) => pick(e, EFFORT_COLS, { activity_id: a.id, user_id: uid, kind: e.kind || "work", per_side: !!e.per_side, extra: e.extra || {} }));
@@ -85,7 +89,8 @@ async function push() {
     await CLOUD.del("efforts", `activity_id=eq.${a.id}` + (keep.length ? `&id=not.in.(${keep.join(",")})` : ""));
     if (a.checkin) await CLOUD.upsert("session_checkins", [{ activity_id: a.id, user_id: uid, rating: a.checkin.rating, note: a.checkin.note || null }], "activity_id");
     a.pushed = 1;
-    delete a._d; delete a._err;
+    if (a._d === v) delete a._d;
+    delete a._err;
     } catch (e) {
       // The server refused this one row. Keep it here, unsent, note why, and carry on with the rest.
       // No status means no connection: stop as before and try again later.
@@ -93,19 +98,19 @@ async function push() {
       a._err = String(e.message || e).slice(0, 160);
     }
   }
-  dirty = S.body.filter((x) => x._d);
-  if (dirty.length) { await CLOUD.upsert("body_metrics", dirty.map((b) => ({ user_id: uid, measured_on: b.measured_on, kind: b.kind, value: b.value, unit: b.unit })), "user_id,measured_on,kind"); clean(dirty); }
-  dirty = S.health.filter((x) => x._d);
+  dirty = S.body.filter((x) => x._d); vers = dirty.map((r) => r._d);
+  if (dirty.length) { await CLOUD.upsert("body_metrics", dirty.map((b) => ({ user_id: uid, measured_on: b.measured_on, kind: b.kind, value: b.value, unit: b.unit })), "user_id,measured_on,kind"); clean(dirty, vers); }
+  dirty = S.health.filter((x) => x._d); vers = dirty.map((r) => r._d);
   if (dirty.length) {
     await CLOUD.upsert("daily_health", dirty.map((h) => ({ user_id: uid, day: h.day, source: h.source || "manual", steps: h.steps ?? null, sleep_minutes: h.sleep_minutes ?? null, sleep_score: h.sleep_score ?? null, readiness: h.readiness ?? null, resting_hr: h.resting_hr ?? null, hrv_ms: h.hrv_ms ?? null })), "user_id,day,source");
-    clean(dirty);
+    clean(dirty, vers);
   }
-  dirty = S.saved.filter((x) => x._d);
-  if (dirty.length) { await CLOUD.upsert("saved_links", dirty.map((l) => ({ id: l.id, user_id: uid, url: l.url, title: l.title, tag: l.tag || null, note: l.note || null, tried_on: l.tried_on || null, created_at: l.created_at }))); clean(dirty); }
-  dirty = S.nutrition.filter((x) => x._d);
+  dirty = S.saved.filter((x) => x._d); vers = dirty.map((r) => r._d);
+  if (dirty.length) { await CLOUD.upsert("saved_links", dirty.map((l) => ({ id: l.id, user_id: uid, url: l.url, title: l.title, tag: l.tag || null, note: l.note || null, tried_on: l.tried_on || null, created_at: l.created_at }))); clean(dirty, vers); }
+  dirty = S.nutrition.filter((x) => x._d); vers = dirty.map((r) => r._d);
   if (dirty.length) {
     await CLOUD.upsert("nutrition_targets", dirty.map((n) => ({ id: n.id, user_id: uid, effective_from: n.effective_from, phase: n.phase, maintenance_kcal: n.maintenance_kcal, maintenance_source: n.maintenance_source, target_kcal: n.target_kcal, protein_g: n.protein_g })));
-    clean(dirty);
+    clean(dirty, vers);
   }
 }
 
@@ -162,7 +167,7 @@ async function pull() {
   merge(S.saved, mark(saved));
   // Only one block can be the active one. If two devices each started one, keep the newest.
   const active = S.blocks.filter((b) => b.status === "active").sort((a, b) => (b.started_on || "").localeCompare(a.started_on || ""));
-  active.slice(1).forEach((b) => { b.status = "paused"; b._d = 1; });
+  active.slice(1).forEach((b) => { b.status = "paused"; b._d = (b._d || 0) + 1; });
 }
 
 export async function syncNow() {
