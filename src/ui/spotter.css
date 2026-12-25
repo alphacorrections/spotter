@@ -208,6 +208,11 @@ body:has(.updbar) .tp-wrap{margin-top:66px}
 
 .rolebtn{display:inline-flex;align-items:center;gap:5px;background:var(--tp-card2);border:1px solid var(--tp-line);color:var(--tp-ink);border-radius:99px;font:600 12px var(--tp-font);padding:4px 10px;min-height:28px;cursor:pointer;text-transform:capitalize}
 .rolebtn svg{width:12px;height:12px}
+.rolebtn.ssbtn{text-transform:none}
+/* The lift's name, then its role and superset buttons: the two buttons stay together, on the name's line or the next. */
+.edname{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}
+.edname > span{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.rolebtn.ssbtn.on{background:var(--tp-btn);border-color:var(--tp-btn);color:var(--tp-btn-ink)}
 
 /* Fast taps on a button (the + and - on a weight) must not zoom the page. Pinch to zoom still works. */
 html,body,#app,button,a,label,input,select,textarea,.tp-row,.chip{touch-action:manipulation}

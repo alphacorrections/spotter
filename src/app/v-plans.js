@@ -240,7 +240,7 @@ VIEWS.editor = () => {
   if (!b) return backTop("Edit plan", "", "goPlans") + `<div class="glass"><div class="empty">No plan to edit yet.</div></div>`;
   const ph = edPhase(b), phName = b.plan.phases.find((p) => p.key === ph).name;
   let h = backTop("Edit plan", b.title, "goToday", `<button class="tp-btn tp-sm" data-act="goToday">Done</button>`) +
-    note(`Changes are yours alone and apply from your next session. Rep ranges shown are for the current phase: <b>${esc(phName)}</b>. Tap a lift's name to swap it. Tap <b>primary</b> or <b>accessory</b> under a lift to switch it.`);
+    note(`Changes are yours alone and apply from your next session. Rep ranges shown are for the current phase: <b>${esc(phName)}</b>. Tap a lift's name to swap it. Tap <b>primary</b> or <b>accessory</b> under a lift to switch it, and <b>superset</b> to pair it with another lift.`);
   // Days start folded, except the one that is up next, so the page is a short list you open as needed.
   if (ED.block !== b.id || !ED.open) { ED.block = b.id; const p = pos(b); ED.open = new Set([(!p.done && p.entry.session) || nextSession(b)?.session.key || b.plan.sessions[0].key]); }
   for (const s of b.plan.sessions) {
@@ -250,7 +250,7 @@ VIEWS.editor = () => {
     h += `<div class="edopen"><div class="acts" style="justify-content:flex-end;margin:8px 0"><button class="tp-btn tp-ghost tp-sm" data-act="edAdd" data-s="${s.key}">+ Add a lift</button></div><div class="glass">`;
     s.slots.forEach((sl, i) => {
       const r = sl.reps[ph], sets = sl.sets ?? b.plan.roles?.[sl.role]?.sets ?? 3, ranged = Array.isArray(r);
-      h += `<div class="edrow"><div class="edname"><button type="button" class="edlift" data-act="edSwap" data-k="${sl.key}" aria-label="Swap ${esc(sl.display_name || ex(sl.exercise).name)} for another lift"><b>${esc(sl.display_name || ex(sl.exercise).name)}</b>${icon("swap")}</button><span>${sl.role === "finisher" ? "finisher" : `<button type="button" class="rolebtn" data-act="edRole" data-k="${sl.key}" aria-label="Change between primary and accessory">${icon("swap")}${esc(sl.role)}</button>`}${sl.superset ? " · superset " + sl.superset : ""}${r === "skip" ? " · not in this phase" : ""}</span></div>
+      h += `<div class="edrow"><div class="edname"><button type="button" class="edlift" data-act="edSwap" data-k="${sl.key}" aria-label="Swap ${esc(sl.display_name || ex(sl.exercise).name)} for another lift"><b>${esc(sl.display_name || ex(sl.exercise).name)}</b>${icon("swap")}</button><span>${sl.role === "finisher" ? "finisher" + (sl.superset ? " · superset " + esc(sl.superset) : "") : `<button type="button" class="rolebtn" data-act="edRole" data-k="${sl.key}" aria-label="Change between primary and accessory">${icon("swap")}${esc(sl.role)}</button> <button type="button" class="rolebtn ssbtn${sl.superset ? " on" : ""}" data-act="edSuper" data-k="${sl.key}" aria-label="${sl.superset ? `In superset ${esc(sl.superset)}. Change` : "Put in a superset"}">${sl.superset ? "Superset " + esc(sl.superset) : "+ Superset"}</button>`}${r === "skip" ? " · not in this phase" : ""}</span></div>
         <div class="edctl"><label><span>Sets</span><input class="tp-input" inputmode="numeric" data-chg="edSets" data-k="${sl.key}" value="${sets}" aria-label="Sets"></label>
         ${ranged ? `<label><span>Reps from</span><input class="tp-input" inputmode="numeric" data-chg="edLow" data-k="${sl.key}" value="${r[0]}" aria-label="Lowest reps"></label><label><span>to</span><input class="tp-input" inputmode="numeric" data-chg="edHigh" data-k="${sl.key}" value="${r[1]}" aria-label="Highest reps"></label>` : `<span class="small muted grow">${r === "amrap" ? "To failure" : ""}</span>`}
         </div><div class="edbtns"><button class="ibtn sm" data-act="edMove" data-k="${sl.key}" data-d="-1" aria-label="Move up"${i ? "" : " disabled"}>${icon("up")}</button><button class="ibtn sm" data-act="edMove" data-k="${sl.key}" data-d="1" aria-label="Move down"${i < s.slots.length - 1 ? "" : " disabled"}>${icon("down")}</button>
@@ -275,7 +275,57 @@ ACT.edMove = (d) => { const b = edBlock(), f = findSlot(b, d.k), j = f.i + +d.d;
 ACT.edRemove = (d, el) => {
   if (el.dataset.sure !== "1") { el.dataset.sure = "1"; el.classList.add("sure"); return toast("Tap again to remove"); }
   const b = edBlock(), f = findSlot(b, d.k);
-  f.s.slots.splice(f.i, 1); touch(b); render();
+  f.s.slots.splice(f.i, 1); tidySupersets(f.s); touch(b); render();
+};
+// ---- Supersets: lifts in a day that run back to back, then you rest. Each group has a letter and needs two or more lifts.
+const ssName = (sl) => sl.display_name || ex(sl.exercise).name;
+/** Tidy a day's supersets: a letter with one lift left is dropped, and the letters run A, B, C from the top of the day. */
+export function tidySupersets(s) {
+  const n = {}, map = {};
+  s.slots.forEach((x) => { if (x.superset) n[x.superset] = (n[x.superset] || 0) + 1; });
+  let next = 0;
+  s.slots.forEach((x) => {
+    if (!x.superset) return;
+    if (n[x.superset] < 2) { delete x.superset; return; }
+    if (!map[x.superset]) map[x.superset] = String.fromCharCode(65 + next++);
+  });
+  s.slots.forEach((x) => { if (x.superset) x.superset = map[x.superset]; });
+}
+ACT.edSuper = (d) => {
+  const b = edBlock(), f = findSlot(b, d.k), me = f.slot;
+  const mates = me.superset ? f.s.slots.filter((x) => x.superset === me.superset && x.key !== me.key) : [];
+  const others = f.s.slots.filter((x) => x.key !== me.key && x.role !== "finisher");
+  sheet("Superset", `<p class="muted"><b>${esc(ssName(me))}</b> ${mates.length ? `is in superset ${esc(me.superset)} with ${esc(mates.map(ssName).join(" and "))}.` : "is on its own."} In a superset you do the lifts back to back, then rest.</p>` +
+    (others.length ? `<div class="tp-sect"><span>${mates.length ? "Pair it with a different lift" : "Pair it with"}</span></div><div class="glass">` + others.map((x) => {
+      const same = me.superset && x.superset === me.superset;
+      return row({ tile: x.superset ? esc(x.superset) : icon("dumbbell"), title: ssName(x), sub: same ? "Already together" : x.superset ? `In superset ${x.superset}. Joins it` : "On its own",
+        act: same ? null : "edPair", data: { k: me.key, w: x.key }, chev: false, right: same ? `<span class="tp-chev">${icon("check")}</span>` : "" });
+    }).join("") + `</div>` : `<div class="glass"><div class="empty">Add another lift to this day first.</div></div>`) +
+    (me.superset ? `<button class="tp-btn tp-ghost tp-block mt" data-act="edUnpair" data-k="${me.key}">Take it out of superset ${esc(me.superset)}</button>` : ""));
+};
+ACT.edPair = (d) => {
+  const b = edBlock(), f = findSlot(b, d.k), s = f.s, me = f.slot, w = s.slots.find((x) => x.key === d.w);
+  if (!w || w === me) return;
+  // The lifts of a superset run back to back. Joining a group, this lift moves to the end of it.
+  // Starting a new pair, this lift stays where it is and the other one moves to sit right after it.
+  const joins = !!w.superset, mover = joins ? me : w;
+  if (!joins) {   // a new group takes the first letter the day isn't using; tidySupersets then puts the letters in order
+    const used = new Set(s.slots.map((x) => x.superset).filter(Boolean));
+    let i = 0; while (used.has(String.fromCharCode(65 + i))) i++;
+    w.superset = String.fromCharCode(65 + i);
+  }
+  me.superset = w.superset;
+  s.slots.splice(s.slots.indexOf(mover), 1);
+  const last = s.slots.reduce((a, x, i) => (x.superset === me.superset ? i : a), -1);
+  s.slots.splice(last + 1, 0, mover);
+  tidySupersets(s);
+  touch(b); closeSheet(); render();
+  toast(`Superset ${me.superset}: ${s.slots.filter((x) => x.superset === me.superset).map(ssName).join(" + ")}`);
+};
+ACT.edUnpair = (d) => {
+  const b = edBlock(), f = findSlot(b, d.k);
+  delete f.slot.superset; tidySupersets(f.s);
+  touch(b); closeSheet(); render(); toast("Back on its own");
 };
 ACT.edSwap = (d) => { ED.slot = d.k; const f = findSlot(edBlock(), d.k); openPicker(`Swap ${f.slot.display_name || ex(f.slot.exercise).name}`, "edPick", { from: f.slot.exercise }); };
 ACT.edFold = (d) => { if (ED.open.has(d.s)) ED.open.delete(d.s); else ED.open.add(d.s); render(); };

@@ -266,6 +266,36 @@ try {
   await tap(k, '[data-act="edRole"][data-k="legs_a.crunch"]');
   rl = (await state(k)).blocks.find((b) => b.status === "active").plan.sessions[0].slots.find((x) => x.key === "legs_a.crunch");
   check(rl.role === "accessory" && (await k.locator('input[data-chg="edSets"][data-k="legs_a.crunch"]').inputValue()) === "3", "and switched back to accessory");
+  { // Supersets: pair lifts in a day from the editor, take one out, and letters stay in order
+    const slots = async (key) => (await state(k)).blocks.find((b) => b.status === "active").plan.sessions.find((x) => x.key === key).slots;
+    const before = (await slots("legs_a")).map((x) => x.key);
+    const ss = async (key) => (await slots(key)).map((x) => x.key.split(".")[1] + (x.superset ? ":" + x.superset : "")).join(" ");
+    await tap(k, '[data-act="edSuper"][data-k="legs_a.lunge"]'); await see(k, "is on its own");
+    await tap(k, '#sheet [data-act="edPair"][data-w="legs_a.crunch"]');
+    let now = await ss("legs_a");
+    check(/^lunge:A crunch:A hip_thrust /.test(now), "two lifts paired in the editor share a superset letter and sit back to back", now);
+    check((await k.locator('.ssbtn.on[data-k="legs_a.lunge"]').innerText()).trim() === "Superset A", "and the editor shows the superset on the lift");
+    await tap(k, '[data-act="edSuper"][data-k="legs_a.calf"]'); await tap(k, '#sheet [data-act="edPair"][data-w="legs_a.lunge"]');
+    now = await ss("legs_a");
+    check(/^lunge:A crunch:A calf:A hip_thrust /.test(now), "a third lift can join a superset and moves to the end of it", now);
+    await tap(k, '[data-act="edSuper"][data-k="legs_a.calf"]'); await see(k, "is in superset A with"); await act(k, "edUnpair");
+    now = await ss("legs_a");
+    check(/^lunge:A crunch:A calf hip_thrust /.test(now), "a lift can be taken out of a superset", now);
+    await tap(k, '[data-act="edSuper"][data-k="legs_a.crunch"]'); await act(k, "edUnpair");
+    now = await ss("legs_a");
+    check(!/:A/.test(now), "a superset left with one lift is dropped", now);
+    // A new pair above an older one: the letters run A, B from the top of the day.
+    if (!(await k.locator('[data-act="edSuper"][data-k="upper_1.row"]').count())) await act(k, "edFold", '[data-s="upper_1"]');
+    await tap(k, '[data-act="edSuper"][data-k="upper_1.pulldown"]'); await tap(k, '#sheet [data-act="edPair"][data-w="upper_1.row"]');
+    now = await ss("upper_1");
+    check(/pulldown:A row:A .*curl:B pushdown:B/.test(now), "superset letters run A, B from the top of the day", now);
+    await setState(k, (st, a) => {
+      const b = st.blocks.find((x) => x.status === "active"), la = b.plan.sessions.find((x) => x.key === "legs_a"), u1 = b.plan.sessions.find((x) => x.key === "upper_1");
+      la.slots.sort((x, y) => a.indexOf(x.key) - a.indexOf(y.key)); la.slots.forEach((x) => { delete x.superset; });
+      u1.slots.forEach((x) => { const n = x.key.split(".")[1]; if (n === "curl" || n === "pushdown") x.superset = "A"; else delete x.superset; });
+    }, before);
+    await k.goto(APP + "#editor"); await see(k, "Edit plan");
+  }
   // How the weeks run: build then heavy, or straight
   await k.goto(APP + "#plans"); await act(k, "styleAsk");
   check((await k.locator('#sheet [data-act="styleDo"]').count()) === 2 && (await k.locator('#sheet .sizeopt.on').getAttribute("data-v")) === "phased", "a running hypertrophy plan offers Build then heavy or Straight, and starts on Build then heavy");
