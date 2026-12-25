@@ -167,6 +167,7 @@ export function clearPill() {
   const fit = (el, depth) => {
     const r = el.getBoundingClientRect(), y0 = r.top + scrollY, y1 = r.bottom + scrollY;
     if (y0 >= zone || r.right <= limit || !block(el)) return;
+    if (el.hasAttribute("data-underpill")) return;   // a picture that may run under the pill: it keeps its own buttons clear (the Body model)
     const kids = [...el.children].filter((c) => getComputedStyle(c).position !== "absolute" && getComputedStyle(c).position !== "fixed");
     const s = getComputedStyle(el), row = /grid/.test(s.display) || (/flex/.test(s.display) && !/column/.test(s.flexDirection));
     // A row of things (or a grid) moves as one piece; a stack of rows is looked at row by row.

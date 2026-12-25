@@ -409,6 +409,8 @@ html[data-duo] .tp-sheet .tp-sx{max-height:calc(100dvh - 250px)}
 .bctl button.on{background:#fff;color:#0a0e17}
 .bctl button.ic{width:44px;padding:0;display:flex;align-items:center;justify-content:center}
 .bctl.tl{overflow-x:auto;scrollbar-width:none}
+/* Folded Duo: the model's card runs full width under the clock pill; its top row of buttons stops short of the pill. */
+html[data-duo]:not([data-duowide]) .bstage .bctl.tl{max-width:calc(100% - 20px - var(--duo-strip))}
 .tp-wrap.paned .bctl.tl button{padding:0 7px;font-size:12.5px}
 .bctl button.ic svg{width:19px;height:19px}
 .bhint{position:absolute;left:50%;bottom:68px;transform:translateX(-50%);z-index:1;font-size:12.5px;color:rgba(255,255,255,.72);background:rgba(10,14,23,.5);padding:6px 12px;border-radius:99px;white-space:nowrap;pointer-events:none}

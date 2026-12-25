@@ -81,6 +81,7 @@ export const SYSTEMS = [
 
 export const SOURCES = [
   ["sets", "Weekly sets and growth", "Across 15 studies, more weekly sets per muscle meant more growth. The groups compared were under 5 sets, 5 to 9, and 10 or more.", "Schoenfeld, Ogborn, Krieger. J Sports Sci 2017.", "https://pubmed.ncbi.nlm.nih.gov/27433992/"],
+  ["high", "When more sets stop helping", "In 7 trials of trained young men, more than 20 weekly sets grew the quads and biceps no more than 12 to 20 did. The triceps did gain more.", "Baz-Valle and others. J Hum Kinet 2022.", "https://pubmed.ncbi.nlm.nih.gov/35291645/"],
   ["half", "Why helpers count half", "Counting a set as 1 for the target muscle and 0.5 for muscles that assist fitted muscle growth best across 67 studies. Each added set gives a little less than the one before.", "Pelland and others. SportRxiv 2024 (preprint).", "https://sportrxiv.org/index.php/server/preprint/view/460"],
   ["rebuild", "Rebuilding", "Muscle protein building was up 50 percent 4 hours after heavy lifting, more than double at 24 hours, and close to normal by 36.", "MacDougall and others. Can J Appl Physiol 1995.", "https://pubmed.ncbi.nlm.nih.gov/8563679/"],
   ["hold", "Holding what you built", "After 16 weeks of lifting, young adults kept their muscle for 32 more weeks on a third, or even a ninth, of the work. Older adults needed more.", "Bickel, Cross, Bamman. Med Sci Sports Exerc 2011.", "https://pubmed.ncbi.nlm.nih.gov/21131862/"],

@@ -162,7 +162,7 @@ function stage() {
   if (B.state === "loading" || B.state === "idle") over = `<div class="bmsg"><span class="bspin"></span>Loading the model</div>`;
   else if (B.state === "error") over = `<div class="bmsg"><b>The model did not load.</b><span>${esc(B.error)}</span><button class="tp-btn" data-act="bodyRetry">Try again</button></div>`;
   else if (B.state === "none") over = `<div class="bmsg"><b>This browser cannot draw the 3D model.</b><span>Everything below still works.</span></div>`;
-  return `<div class="bstage${B.big ? " big" : ""}" id="bodystage">
+  return `<div class="bstage${B.big ? " big" : ""}" id="bodystage" data-underpill>
     <div class="bctl tl" role="group" aria-label="What to show">${layers.map(([k, l]) => `<button type="button" class="${B.layer === k ? "on" : ""}" data-act="bodyLayer" data-v="${k}" aria-pressed="${B.layer === k}">${l}</button>`).join("")}</div>
     <div class="bctl br"><button type="button" class="ic" data-act="bodyTurn" aria-label="Turn to the other side">${icon("turn")}</button><button type="button" class="ic" data-act="bodyBig" aria-label="${B.big ? "Back to the page" : "Fill the screen"}">${icon(B.big ? "close" : "expand")}</button></div>
     ${B.layer === "muscle" ? `<div class="bctl bl" role="group" aria-label="Colour by"><button type="button" class="${B.lens === "progress" ? "on" : ""}" data-act="bodyLens" data-v="progress" aria-pressed="${B.lens === "progress"}">Progress</button><button type="button" class="${B.lens === "recovery" ? "on" : ""}" data-act="bodyLens" data-v="recovery" aria-pressed="${B.lens === "recovery"}">Recovery</button></div>` : ""}

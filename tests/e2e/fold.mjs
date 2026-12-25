@@ -85,8 +85,10 @@ try {
   ck(stg.x + stg.width <= 334 && card.x >= 334, "the model sits left of the fold and its card right of it", JSON.stringify([stg, card]));
   await fold(CLOSED);
   ck(!(await paned()) && (await same()), "closing again puts it back in one column, model still drawn at the new width");
-  const ctl = await p.locator("#bodystage .bctl.br").boundingBox();
-  ck(ctl.y > 240 || ctl.x + ctl.width <= 466 - 84, "folded, the model's own buttons stay clear of the clock pill", JSON.stringify(ctl));
+  await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(200);
+  const ctl = await p.locator("#bodystage .bctl.br").boundingBox(), chips = await p.locator("#bodystage .bctl.tl").boundingBox(), stg2 = await p.locator("#bodystage").boundingBox();
+  ck((ctl.y > 245 || ctl.x + ctl.width <= 466 - 84) && chips.x + chips.width <= 466 - 84, "folded, the model's own buttons stay clear of the clock pill", JSON.stringify([ctl, chips]));
+  ck(Math.abs(stg2.width - (466 - 32)) <= 2, "and the model's card still runs the full width of the folded screen", JSON.stringify(stg2));
   ck(p.errors.length === 0, "no page errors", p.errors.join(" | "));
 } finally { await browser.close(); app.close(); }
 console.log(`passed: ${count()}   failed: ${bad}`);
