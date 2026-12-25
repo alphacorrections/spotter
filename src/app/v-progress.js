@@ -6,6 +6,7 @@ import { stalled } from "../engine/coach.mjs";
 import { cardioWeek } from "./v-more.js";
 import { latestWeight } from "./v-coach.js";
 import { RATING } from "./words.js";
+import { bodySummary } from "./v-body.js";
 
 const P = { all: false };
 const ICON = { strength: "dumbbell", cardio: "run", yoga: "lotus", mobility: "stretch", walking: "steps", recovery: "heat" };
@@ -33,7 +34,7 @@ VIEWS.progress = () => {
   const sets7 = finished("strength").filter((a) => a.started_at >= since(7)).reduce((n, a) => n + (a.efforts || []).filter((e) => e.kind === "work").length, 0);
   const steps = stepsByDay().slice(-7).map(([, n]) => n), avgSteps = steps.length ? Math.round(steps.reduce((a, b) => a + b, 0) / steps.length) : 0;
   let h = top("Progress", "Is it working?", `<button class="coachbtn" data-act="goCalendar">${icon("calendar")}Calendar</button>`);
-  if (!all.length) return h + `<div class="glass"><div class="empty">Log your first session and your numbers start showing here: every lift over time, your week, your body.</div></div>`;
+  if (!all.length) return h + `<div class="glass"><div class="empty">Log your first session and your numbers start showing here: every lift over time, your week, your body.</div></div><div class="glass bodyrow">` + row({ tile: icon("body"), title: "Body", sub: bodySummary(), act: "goBody" }) + `</div>`;
   h += `<div class="tp-stats tp-rise"><div class="tp-stat"><span>Sessions, 4 weeks</span><b>${s28}</b></div><div class="tp-stat"><span>Sets, 7 days</span><b>${sets7}</b></div><div class="tp-stat"><span>Avg steps</span><b>${avgSteps ? avgSteps.toLocaleString() : "—"}</b></div></div>`;
 
   // The last seven days, one column each
@@ -42,6 +43,8 @@ VIEWS.progress = () => {
     const doms = [...new Set(all.filter((a) => ymd(new Date(a.started_at)) === key).map((a) => a.domain))];
     return `<div class="wd${n === 0 ? " now" : ""}"><span>${DAY[d.getDay()]}</span><div class="wdots">${doms.map((x) => `<i title="${x}">${icon(ICON[x])}</i>`).join("") || `<i class="none"></i>`}</div></div>`;
   }).join("") + `</div>`;
+
+  h += `<div class="glass bodyrow">` + row({ tile: icon("body"), title: "Body", sub: bodySummary(), act: "goBody" }) + `</div>`;
 
   const ls = lifts();
   if (ls.length) {

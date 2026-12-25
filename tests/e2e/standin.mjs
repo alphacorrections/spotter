@@ -75,7 +75,7 @@ export function startStandin(port) {
 
 /** Serves one folder over http, for the app itself. */
 export function startStatic(port, dir, fs, path) {
-  const types = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".js": "text/javascript", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+  const types = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".js": "text/javascript", ".png": "image/png", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm" };
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
     const file = path.join(dir, p === "/" ? "index.html" : p);

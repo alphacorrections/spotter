@@ -24,6 +24,7 @@ export async function serveApp() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "spotter-app-"));
   execFileSync("node", [path.join(ROOT, "tools/build.mjs"), "--url", API, "--key", "test-publishable-key", "--out", path.join(dir, "index.html")], { stdio: "pipe" });
   for (const f of ["version.json", "manifest.webmanifest", "sw.js", "icon-192.png"]) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
+  fs.cpSync(path.join(ROOT, "assets"), path.join(dir, "assets"), { recursive: true });   // the body model and the photo-scan files, loaded on demand
   const [standin, stat] = await Promise.all([startStandin(54321), startStatic(4173, dir, fs, path)]);
   return { dir, close: () => { standin.close(); stat.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }

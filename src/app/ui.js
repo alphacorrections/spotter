@@ -11,11 +11,13 @@ export const R = { name: "today", params: {}, last: {} };
 
 const NAV = [
   { id: "today", name: "Today", icon: "home" },
-  { id: "plans", name: "Plans", icon: "list" },
   { id: "progress", name: "Progress", icon: "trend" },
   { id: "friends", name: "Friends", icon: "people" },
+  { id: "plans", name: "Plans", icon: "list" },
   { id: "add", plus: 1, name: "Log something" },
 ];
+const NAV_OF = { body: "progress" };   // screens that belong to a tab
+export const AFTER = [];   // run after every draw: fn(screen name). For screens that keep something alive between draws.
 const NO_NAV = { log: 1, onboard: 1, mobility: 1, editor: 1, saved: 1 };
 
 export function go(name, params) {
@@ -29,12 +31,13 @@ export function render() {
   const app = document.getElementById("app");
   const y = scrollY;
   document.querySelectorAll("body > #restchip").forEach((x) => x.remove());
-  app.innerHTML = `<div class="tp-wrap${NO_NAV[R.name] ? " ckflow" : ""}">${view(R.params)}</div>` + (NO_NAV[R.name] ? "" : TG.nav(NAV, R.name));
+  app.innerHTML = `<div class="tp-wrap${NO_NAV[R.name] ? " ckflow" : ""}">${view(R.params)}</div>` + (NO_NAV[R.name] ? "" : TG.nav(NAV, NAV_OF[R.name] || R.name));
   // The rest timer is pinned to the screen: it lives on <body>, like sheets and toasts, so nothing in the page can make it scroll.
   { const rc = app.querySelector("#restchip"); if (rc) document.body.appendChild(rc); }
   panes(R.name);
   fillGrids(app);
   clearPill();
+  AFTER.forEach((fn) => fn(R.name));
   scrollTo(0, y);
 }
 watchFold(() => R.name);
