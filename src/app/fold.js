@@ -123,24 +123,31 @@ export function clearPill() {
   const wrap = document.querySelector("#app .tp-wrap");
   if (!wrap) return;
   const top = wrap.querySelector(":scope > .top");
-  const old = wrap.querySelector(":scope > .duorail");
-  if (old) { if (top) [...old.children].forEach((b) => top.appendChild(b)); old.remove(); }
+  // Put any column's buttons back in the header they came from (a redraw makes a new header: then the old ones just go).
+  for (const old of document.querySelectorAll(".duorail")) {
+    if (old._top && old._top.isConnected) [...old.children].forEach((b) => old._top.appendChild(b));
+    old.remove();
+  }
   const on = window.duoCheck ? window.duoCheck() : document.documentElement.hasAttribute("data-duo");
-  let zone = on ? PILL : 0;
-  if (on && top) {
+  // Folded upright the header keeps its buttons, left of the clock (Kevin, Dec 24, as in the TPRC hub): nothing floats.
+  // Open sideways they go in a column pinned under the clock, and the page is padded for it (CSS, data-duowide).
+  const wide = on && innerWidth >= 640;
+  document.documentElement.toggleAttribute("data-duowide", wide);
+  const zone = on ? PILL : 0;
+  if (wide && top) {
     const who = top.querySelector(":scope > .who"), after = [];
     let seen = !who;
     for (const c of [...top.children]) { if (c === who) { seen = true; continue; } if (seen) after.push(c); }
     if (after.length) {
       const rail = document.createElement("div");
       rail.className = "duorail";
+      rail._top = top;
       after.forEach((c) => rail.appendChild(c));
-      wrap.appendChild(rail);
-      zone = Math.max(zone, rail.getBoundingClientRect().bottom + scrollY + 8);
+      document.body.appendChild(rail);
     }
   }
   for (const el of wrap.querySelectorAll("[data-pill]")) { el.style.maxWidth = ""; delete el.dataset.pill; }
-  if (!on) return;
+  if (!on || wide) return;
   // Cards stay full width. Only the rows inside them that sit beside the pill or the button column move left,
   // so a card that starts up there looks like every other card once you are past its first lines.
   const limit = innerWidth - parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--duo-strip")) - 6;

@@ -18,8 +18,8 @@ try {
   const paned = () => p.evaluate(() => !!document.querySelector(".tp-wrap .panes"));
 
   const fin = await p.locator('[data-act="finishAsk"]').boundingBox();
-  const clear = (b) => b.x + b.width <= 466 - 84 || b.y >= 240;
-  ck(clear(fin) && fin.x >= 382, "folded, Finish moves into the strip under the clock pill", JSON.stringify(fin));
+  const inHeader = (b) => b.x + b.width <= 466 - 84 && b.y < 120;
+  ck(inHeader(fin) && !(await p.evaluate(() => document.querySelector(".duorail"))), "folded, Finish stays up in the header, left of the clock pill", JSON.stringify(fin));
   ck(await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".tp-wrap")).paddingRight) === 16), "and the page runs the full width");
   await p.setViewportSize(OPEN); await p.waitForTimeout(450);
   const finOpen = await p.locator('[data-act="finishAsk"]').boundingBox();
@@ -63,7 +63,7 @@ try {
   await fold(CLOSED);
   ck(!(await paned()) && (await order()) === before, "closing again puts the lifts back in one column, in order");
   const fin2 = await p.locator('[data-act="finishAsk"]').boundingBox();
-  ck(clear(fin2) && fin2.x >= 382, "and Finish goes back to the strip when it closes");
+  ck(inHeader(fin2), "and Finish is back up in the header when it closes", JSON.stringify(fin2));
   ck((await p.locator('#lift2 input[data-f="weight"]').first().inputValue()) === "55", "and the typed weight survives the round trip");
 
   // A filter picked on Plans survives an unfold.
