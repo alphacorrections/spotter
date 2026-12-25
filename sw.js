@@ -11,6 +11,7 @@ self.addEventListener('fetch', function (e) {
   var req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;       /* the database and images go straight to the network */
   if (/version\.json$/.test(url.pathname)) return;                               /* never cached: it is how updates are found */
+  if (/\/assets\/scan\//.test(url.pathname)) return;                             /* the photo scanner is 16 MB: leave it to the browser's own cache */
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then(function (res) {
       var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put('./', copy); });

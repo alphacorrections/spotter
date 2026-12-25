@@ -84,7 +84,7 @@ void main() {
 const FS = `#version 300 es
 precision highp float;
 in vec3 vN; in vec3 vP; in vec4 vCol; in vec4 vFx; in float vAo;
-uniform vec3 uEye; uniform vec3 uKey; uniform vec3 uFill; uniform int uMode; uniform float uTime; uniform float uDim; uniform float uGhost;
+uniform vec3 uEye; uniform vec3 uKey; uniform vec3 uFill; uniform int uMode; uniform float uTime; uniform float uDim; uniform float uGhost; uniform vec3 uSkin;
 out vec4 o;
 void main() {
   vec3 N = normalize(vN), V = normalize(uEye - vP);
@@ -107,7 +107,7 @@ void main() {
   float pulse = 0.5 + 0.5 * sin(uTime * 3.2);
   c += vCol.rgb * vFx.r * (0.10 + 0.22 * pulse);                 // a status that wants attention breathes a little
   c = mix(c, c * 1.10 + vec3(0.03, 0.03, 0.04) + rim * vec3(0.32), sel);   // the one you tapped
-  if (uMode == 2) c = vec3(0.60, 0.66, 0.74) * (0.34 * mix(0.6, 1.0, sky) * mix(0.3, 1.0, ao) + 0.70 * key * mix(0.55, 1.0, ao) + 0.14 * fill) + rim * vec3(0.10, 0.16, 0.24);
+  if (uMode == 2) c = uSkin * (0.34 * mix(0.6, 1.0, sky) * mix(0.3, 1.0, ao) + 0.70 * key * mix(0.55, 1.0, ao) + 0.14 * fill) + rim * uSkin * 0.3;
   o = vec4(c, 1.0);
 }`;
 const PICK_FS = `#version 300 es
@@ -170,6 +170,7 @@ export class BodyView {
     for (let i = 0; i < 256; i++) { this.pal.set([120, 126, 138, 255], i * 4); this.pal.set([0, 0, 0, 255], (256 + i) * 4); }
     this.show = { skin: "ghost", muscle: true, bone: true, organ: false };
     this.dim = 0; this.time = 0; this.anim = false; this.pad = { top: 0, bottom: 0 };
+    this.look = { bgA: [0.105, 0.135, 0.19], bgB: [0.024, 0.031, 0.05], skin: [0.60, 0.66, 0.74], floor: true };
     const h = atlas.head.ref.height;
     this.home = { yaw: -0.42, pitch: 0.06, dist: 1, tx: 0, ty: h * 0.52, tz: 0 };
     this.cam = Object.assign({}, this.home);
@@ -359,19 +360,21 @@ export class BodyView {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(this.pBg.p); gl.uniform3f(this.pBg.u.uA, 0.105, 0.135, 0.19); gl.uniform3f(this.pBg.u.uB, 0.024, 0.031, 0.05); gl.uniform1f(this.pBg.u.uAspect, aspect);
+    gl.useProgram(this.pBg.p); gl.uniform3fv(this.pBg.u.uA, this.look.bgA); gl.uniform3fv(this.pBg.u.uB, this.look.bgB); gl.uniform1f(this.pBg.u.uAspect, aspect);
     gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
     // floor ring
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
-    gl.useProgram(this.pFloor.p); gl.uniformMatrix4fv(this.pFloor.u.uVP, false, vp); gl.uniform1f(this.pFloor.u.uR, 0.62);
-    gl.bindVertexArray(this.vaoFloor); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.disable(gl.BLEND); gl.depthMask(true);
+    if (this.look.floor) {
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
+      gl.useProgram(this.pFloor.p); gl.uniformMatrix4fv(this.pFloor.u.uVP, false, vp); gl.uniform1f(this.pFloor.u.uR, 0.62);
+      gl.bindVertexArray(this.vaoFloor); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.disable(gl.BLEND); gl.depthMask(true);
+    }
 
     const m = this.pMain; gl.useProgram(m.p);
     gl.uniformMatrix4fv(m.u.uVP, false, vp); gl.uniform3fv(m.u.uEye, eye);
     const key = unit([f[0] * 0.62 - right[0] * 0.5 + up[0] * 0.6, f[1] * 0.62 - right[1] * 0.5 + up[1] * 0.6, f[2] * 0.62 - right[2] * 0.5 + up[2] * 0.6]);
     const fill = unit([f[0] * 0.4 + right[0] * 0.85 - up[0] * 0.2, f[1] * 0.4 + right[1] * 0.85 - up[1] * 0.2, f[2] * 0.4 + right[2] * 0.85 - up[2] * 0.2]);
-    gl.uniform3fv(m.u.uKey, key); gl.uniform3fv(m.u.uFill, fill); gl.uniform1f(m.u.uTime, this.time); gl.uniform1f(m.u.uDim, this.dim); gl.uniform1f(m.u.uGhost, 1);
+    gl.uniform3fv(m.u.uKey, key); gl.uniform3fv(m.u.uFill, fill); gl.uniform1f(m.u.uTime, this.time); gl.uniform1f(m.u.uDim, this.dim); gl.uniform1f(m.u.uGhost, 1); gl.uniform3fv(m.u.uSkin, this.look.skin);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(m.u.uPal, 0);
     gl.bindVertexArray(this.vao);
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);

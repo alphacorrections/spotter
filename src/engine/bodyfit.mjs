@@ -16,7 +16,8 @@ const DENSITY = 1.04;   // kg per litre, a typical whole-body figure
  *   ref    the model's own numbers (atlas.head.rings and atlas.head.ref), in metres
  *   me     { heightCm, weightKg, tape: { waist: cm, ... }, scan: { w: { waist: share of height, ... }, d: { ... } } }
  *          A photo scan is compared with the model's own outline measured the same way (ref.photo), so it needs no units.
- * Also returns `from`: where each ring's number came from (scan, tape, weight or none).
+ * Also returns `from`: where each ring's number came from (scan, tape, weight, guess or none). With both a scan
+ * and a tape for a ring, `from` is "scan": the tape sets its size and the photo its shape.
  */
 export function scalesFor(ref, me = {}) {
   const Hr = ref.ref.height * 100, Wr = ref.ref.litres * DENSITY, H = me.heightCm || null, out = {}, from = {};
@@ -29,8 +30,13 @@ export function scalesFor(ref, me = {}) {
     const r = ref.rings[k];
     const pw = ref.photo && ref.photo.w[k], pd = ref.photo && ref.photo.d[k];
     if (sw[k] && pw) {
-      const sx = sw[k] / pw;
-      const sz = sd[k] && pd ? sd[k] / pd : tape[k] ? 2 * rel(tape[k], r.girth) - sx : Math.pow(sx, 0.9);
+      let sx = sw[k] / pw, sz = sd[k] && pd ? sd[k] / pd : null;
+      if (tape[k]) {
+        // A tape is the better measurement of size, so it sets how big the ring is. The photo sets its shape:
+        // how wide it is for how deep. A photo that disagrees wildly with the tape is not believed.
+        const g = rel(tape[k], r.girth), z = sz == null ? Math.max(0.01, 2 * g - sx) : sz, shape = Math.max(0.78, Math.min(1.28, sx / z));
+        sx = (g * 2 * shape) / (1 + shape); sz = (g * 2) / (1 + shape);
+      } else if (sz == null) sz = Math.pow(sx, 0.9);
       out[k] = [clamp(sx), clamp(sz)]; from[k] = "scan"; known.push((sx + sz) / 2);
     } else if (tape[k]) { const g = rel(tape[k], r.girth); out[k] = [clamp(g), clamp(g)]; from[k] = "tape"; known.push(g); }
   }

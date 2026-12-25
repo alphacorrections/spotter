@@ -60,6 +60,22 @@ test("with only a weight, the waist takes more of it than the shoulders", () => 
   assert.equal(from.waist, "weight");
   assert.ok(scales.waist[0] > scales.hips[0] && scales.hips[0] > scales.shoulders[0] && scales.shoulders[0] > 1);
 });
+test("with a photo and a tape for the same ring, the tape sets the size and the photo the shape", () => {
+  const photo = { w: { waist: 0.17, hips: 0.2 }, d: { waist: 0.13, hips: 0.11 } }, ref = Object.assign({}, H, { photo: { w: { waist: 0.16, hips: 0.2 }, d: { waist: 0.12, hips: 0.11 } } });
+  const g = (38 * 2.54 / 180) / (H.rings.waist.girth * 100 / (H.ref.height * 100));
+  const a = scalesFor(ref, { heightCm: 180, tape: { waist: 38 * 2.54 }, scan: photo });
+  assert.equal(a.from.waist, "scan");
+  assert.ok(Math.abs((a.scales.waist[0] + a.scales.waist[1]) / 2 - g) < 1e-9, "the ring is as big as the tape says");
+  assert.ok(Math.abs(a.scales.waist[0] / a.scales.waist[1] - (0.17 / 0.16) / (0.13 / 0.12)) < 1e-9, "and as wide for its depth as the photos show");
+  // front photo only: the tape still sets the size, and the width comes from the photo
+  const b = scalesFor(ref, { heightCm: 180, tape: { waist: 38 * 2.54 }, scan: { w: photo.w, d: {} } });
+  assert.ok(Math.abs(b.scales.waist[0] - 0.17 / 0.16) < 1e-9 && Math.abs((b.scales.waist[0] + b.scales.waist[1]) / 2 - g) < 1e-9);
+  // a photo that disagrees wildly with the tape is not believed
+  const c = scalesFor(ref, { heightCm: 180, tape: { waist: 38 * 2.54 }, scan: { w: { waist: 0.3 }, d: {} } });
+  assert.ok(c.scales.waist[0] / c.scales.waist[1] <= 1.28 + 1e-9 && Math.abs((c.scales.waist[0] + c.scales.waist[1]) / 2 - g) < 1e-9);
+  // a ring with a photo and no tape is the photo's
+  assert.ok(Math.abs(a.scales.hips[0] - 1) < 1e-9 && a.from.hips === "scan");
+});
 test("wild numbers are held to a sane range", () => {
   const { scales } = scalesFor(H, { heightCm: REF_CM, tape: { waist: 400, arm: 5 } });
   assert.equal(scales.waist[0], 1.5); assert.equal(scales.arm[0], 0.72);

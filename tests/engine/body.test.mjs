@@ -129,6 +129,15 @@ test("the systems read the week: cardio minutes, steps, sleep, lifting days, hea
   assert.equal(s.heat.sessions, 1); assert.equal(s.heat.cold, 1);
   assert.equal(systemStatus({ now: NOW }).cardio.level, "none");
 });
+test("one logged night or day of steps is shown, but one short night is not enough to flag recovery", () => {
+  const day = (d) => new Date(NOW - d * DAY).toISOString().slice(0, 10);
+  const s = systemStatus({ activities: [], health: [{ day: day(0), sleep_minutes: 300, steps: 5000 }], now: NOW });
+  assert.equal(s.sleep.minutes, 300); assert.equal(s.sleep.nights, 1); assert.equal(s.sleep.level, "low");
+  assert.equal(s.steps.avg, 5000); assert.equal(s.steps.days, 1);
+  assert.equal(s.recovery.poor, false); assert.equal(s.recovery.sleep, null);
+  const none = systemStatus({ activities: [], health: [], now: NOW });
+  assert.equal(none.sleep.minutes, null); assert.equal(none.sleep.level, "none"); assert.equal(none.steps.avg, null);
+});
 test("recovery is called short on little sleep, low readiness or rough sessions", () => {
   const day = (d) => new Date(NOW - d * DAY).toISOString().slice(0, 10);
   assert.equal(recoveryState({ health: [1, 2, 3].map((d) => ({ day: day(d), sleep_minutes: 450 })), now: NOW }).poor, false);

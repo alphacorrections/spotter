@@ -1,12 +1,13 @@
 // Body: a 3D model you can turn and tap. Muscles are coloured from your log, the organ systems from
 // your week, and the shape from your measurements. Everything is worked out on this phone.
 import { S, ex, nice, ago, easyWeeks, unit, isKg, touch, touchMe, ymd } from "./store.js";
-import "./v-bodyscan.js";
+import { openScan } from "./v-bodyscan.js";
 import { ACT, CHG, VIEWS, AFTER, R, go, render, backTop, sect, pill, icon, esc, sheet, closeSheet, toast, field, numVal, TP } from "./ui.js";
 import { loadAtlas, BodyView, supported } from "./body3d.js";
 import { bodyStatus, systemStatus, nextStep, STATUS, GROW_MIN, GROW_GOOD, GROW_HIGH, REBUILD_HOURS } from "../engine/body.mjs";
 import { scalesFor, fit, isReference, referenceTape, CM_PER_IN } from "../engine/bodyfit.mjs";
 import { MUSCLE, SUPPORT, BONE, BONE_LOAD, ORGAN, SYSTEMS, SOURCES, UNIT_OF } from "./body-words.js";
+import SCAN_REF from "../data/scan-ref.json";
 
 TP.icons.body = '<circle cx="12" cy="4.5" r="2.2"/><path d="M7 9.5c2.5-1.3 7.5-1.3 10 0M9 9v6l-1 6M15 9v6l1 6M9 15h6"/>';
 TP.icons.turn = '<path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.5"/><path d="M20 4v4.5h-4.5"/><path d="M20 12a8 8 0 0 1-13.7 5.7L4 15.5"/><path d="M4 20v-4.5h4.5"/>';
@@ -54,9 +55,11 @@ function measures() {
   return { heightCm: S.me.height_cm || null, weightKg: w ? (w.unit === "lb" ? +w.value * 0.45359237 : +w.value) : null, weight: w, tape, when, scan };
 }
 const fitOn = () => S.me.settings.body_fit !== false;
+// A photo scan is compared with the model's own outline as the same scanner reads it (tools/body/calibrate-scan.mjs).
+const refHead = () => Object.assign({}, B.atlas.head, { photo: SCAN_REF });
 function applyFit() {
   if (!B.view || !B.atlas) return;
-  const m = measures(), { scales } = scalesFor(B.atlas.head, fitOn() ? m : {}), key = JSON.stringify(scales);
+  const m = measures(), { scales } = scalesFor(refHead(), fitOn() ? m : {}), key = JSON.stringify(scales);
   if (key === B.fitKey) return;
   B.fitKey = key;
   if (isReference(scales)) B.view.setShape(new Float32Array(B.atlas.pos), new Int8Array(B.atlas.na));
@@ -97,13 +100,20 @@ function selIds() {
   for (const [k, u] of Object.entries(UNIT_OF)) if (u === B.sel) ids.push(gid(k));
   return ids;
 }
+// The "drag to turn" hint goes away for good the first time the model is turned, tapped or picked from.
+let hinted = false;
+function hideHint() {
+  if (hinted) return; hinted = true;
+  try { localStorage.setItem("spotter.bodyhint", "1"); } catch (e) { /* fine */ }
+  const el = document.querySelector(".bhint"); if (el) el.remove();
+}
 function onPick(g) {
+  hideHint();
   if (g < 0) { if (B.sel) { B.sel = null; render(); } return; }
   const grp = B.atlas.groups.find((x) => x.id === g);
   if (!grp || grp.layer === 0) return;
   const key = UNIT_OF[grp.key] || grp.key;
   B.sel = B.sel === key ? null : key;
-  try { localStorage.setItem("spotter.bodyhint", "1"); } catch (e) { /* fine */ }
   render();
 }
 function mount() {
@@ -121,16 +131,19 @@ function mount() {
   if (!B.canvas) { B.canvas = document.createElement("canvas"); B.canvas.className = "bcanvas"; B.canvas.setAttribute("role", "img"); B.canvas.setAttribute("aria-label", "3D body model. Drag to turn it, pinch to zoom, tap a part to read about it."); }
   stage.insertBefore(B.canvas, stage.firstChild);
   if (!B.view) {
-    try { B.view = new BodyView(B.canvas, B.atlas, { onPick }); }
+    try { B.view = new BodyView(B.canvas, B.atlas, { onPick, onMove: hideHint }); }
     catch (e) { B.state = "none"; B.view = null; render(); return; }
     B.view.still = still(); B.fitKey = null;
     if (!B.view.still) { B.view.cam.yaw = 0.9; B.view.glide({ yaw: -0.42 }, 900); }
   }
+  // the slow pulse stops while the model is scrolled out of sight
+  if (B.watch) B.watch.disconnect();
+  if (typeof IntersectionObserver !== "undefined") { B.watch = new IntersectionObserver((es) => { if (!B.view) return; B.view.onScreen = es[es.length - 1].isIntersecting; if (B.view.onScreen) B.view.invalidate(); }); B.watch.observe(stage); }
   B.view.freeTilt = B.big;
-  B.view.pad = { top: B.big ? 76 : 54, bottom: B.big ? 70 : 58 };
+  B.view.pad = { top: B.big ? 82 : 60, bottom: B.big ? 76 : 64 };
   B.view.resize(); applyFit(); paint();
 }
-function unmount() { if (B.view) { B.view.destroy(); B.view = null; B.canvas = null; B.fitKey = null; } B.big = false; document.documentElement.classList.remove("bodybig"); }
+function unmount() { if (B.watch) { B.watch.disconnect(); B.watch = null; } if (B.view) { B.view.destroy(); B.view = null; B.canvas = null; B.fitKey = null; } B.big = false; document.documentElement.classList.remove("bodybig"); }
 AFTER.push((name) => (name === "body" ? mount() : unmount()));
 addEventListener("resize", () => { if (B.view && R.name === "body") B.view.resize(); });
 document.addEventListener("visibilitychange", () => { if (B.view && !document.hidden) B.view.invalidate(); });
@@ -229,9 +242,10 @@ function systemBody(s, key) {
   if (key === "heart") return kv("Cardio, last 7 days", `${s.cardio.easy} easy + ${s.cardio.hard} hard min`) + kv("Against the weekly floor", `${Math.min(999, s.cardio.points)} of 150`) + (s.steps.avg ? kv("Steps a day", s.steps.avg.toLocaleString()) : "") + (s.restingHr ? kv("Resting heart rate", `${s.restingHr} bpm`) : "") + (s.heat.sessions ? kv("Sauna and heat", `${s.heat.sessions} this week, ${s.heat.minutes} min`) : "") +
     `<p class="bwhy">The target is 150 minutes a week of moderate cardio, and a hard minute counts as two. ${s.cardio.points >= 150 ? "You are there." : s.cardio.points ? `${150 - s.cardio.points} to go this week.` : "Log some cardio and it counts here."} Cardio alongside lifting does not hold back muscle size.</p>`;
   if (key === "lungs") return kv("Hard minutes, last 7 days", `${s.cardio.hard}`) + kv("Easy minutes", `${s.cardio.easy}`) + `<p class="bwhy">Zone 3 and up is where breathing is pushed. About a fifth of your cardio hard and the rest easy is the usual mix.</p>`;
-  if (key === "brain") return (s.sleep.minutes ? kv("Sleep, last 7 nights", hm(s.sleep.minutes)) : kv("Sleep", "Not logged")) + (s.recovery.readiness ? kv("Readiness", String(s.recovery.readiness)) : "") +
+  const over = (n, one, many) => (n >= 7 ? "last 7 " + many : n === 1 ? "1 " + one + " logged this week" : n + " " + many + " logged this week");
+  if (key === "brain") return (s.sleep.minutes ? kv(`Sleep, ${over(s.sleep.nights, "night", "nights")}`, hm(s.sleep.minutes)) : kv("Sleep", "Not logged")) + (s.recovery.readiness ? kv("Readiness", String(s.recovery.readiness)) : "") +
     `<p class="bwhy">Adults do best on 7 hours or more. ${s.sleep.minutes ? (s.sleep.minutes >= 420 ? "You are getting it." : `You are ${hm(420 - s.sleep.minutes)} short a night.`) : "Log sleep, or link a ring, and it shows here."} One night without sleep cut muscle building by 18 percent in one study.</p>`;
-  if (key === "fuel") return (s.steps.avg ? kv("Steps a day, last 7 days", s.steps.avg.toLocaleString()) : kv("Steps", "Not logged")) + kv("Where the benefit levels off", `about ${s.steps.goal.toLocaleString()} to ${(s.steps.goal + 2000).toLocaleString()}`) +
+  if (key === "fuel") return (s.steps.avg ? kv(`Steps a day, ${over(s.steps.days, "day", "days")}`, s.steps.avg.toLocaleString()) : kv("Steps", "Not logged")) + kv("Where the benefit levels off", `about ${s.steps.goal.toLocaleString()} to ${(s.steps.goal + 2000).toLocaleString()}`) +
     `<p class="bwhy">Walking is the easy win for how the body handles fuel. ${s.steps.avg ? (s.steps.avg >= s.steps.goal ? "You are in the range where most of the benefit is." : `${(s.steps.goal - s.steps.avg).toLocaleString()} more a day gets you there.`) : ""}</p>`;
   if (key === "fluids") return kv("Heat sessions, last 7 days", s.heat.sessions ? `${s.heat.sessions}, ${s.heat.minutes} min` : "None") + (s.heat.cold ? kv("Cold sessions", String(s.heat.cold)) : "") + `<p class="bwhy">${s.heat.sessions ? "Heat costs you sweat. Drink it back before the next session." : "After a sauna or a long sweaty session, drink back what you lost."}</p>`;
   if (key === "stress") return (s.recovery.sleep ? kv("Sleep, last 7 nights", hm(s.recovery.sleep)) : "") + (s.recovery.readiness ? kv("Readiness", String(s.recovery.readiness)) : "") + `<p class="bwhy">${s.recovery.poor ? `Flagged this week: ${esc(s.recovery.reasons.join(", "))}. Hard training on top of that is when lifts stall.` : "Nothing flagged this week."} In one study a single night without sleep raised cortisol by 21 percent.</p>`;
@@ -265,14 +279,18 @@ const showLen = (cm) => `${Math.round(fromCm(cm) * 10) / 10} ${lenUnit()}`;
 function shapeCard() {
   const m = measures(), ref = B.atlas ? referenceTape(B.atlas.head) : null, on = fitOn();
   const h = m.heightCm ? (isKg() ? `${Math.round(m.heightCm)} cm` : `${Math.floor(m.heightCm / CM_PER_IN / 12)} ft ${Math.round((m.heightCm / CM_PER_IN) % 12)} in`) : "Not set";
-  const from = B.atlas ? scalesFor(B.atlas.head, m).from : {};
+  const from = B.atlas ? scalesFor(refHead(), m).from : {};
   const any = m.heightCm || m.weightKg || Object.keys(m.tape).length || m.scan;
+  const fitted = on && B.atlas && !isReference(scalesFor(refHead(), m).scales);
+  const lead = fitted ? "The model is the reference body reshaped to your numbers."
+    : "The model is showing the reference body: an adult man, 172 cm." + (any && !on ? " Fitting is switched off." : m.weightKg && !m.heightCm ? " Add your height and it can use your weight." : "");
   let rows = `<div class="kv"><span>Height</span><b>${esc(h)}</b></div><div class="kv"><span>Weight</span><b>${m.weight ? `${m.weight.value} ${esc(m.weight.unit)} · ${esc(ago(m.weight.measured_on).toLowerCase())}` : "Not logged"}</b></div>`;
   for (const [k, label] of TAPE) {
-    const src = from[k], v = m.tape[k] != null ? `${showLen(m.tape[k])} · tape` : m.scan && m.scan.w && m.scan.w[k] ? `${showLen(m.scan.w[k])} across · photo` : src === "weight" ? "From your weight" : "—";
+    const src = from[k], tp = m.tape[k] != null ? `${showLen(m.tape[k])} · tape` : "";
+    const v = src === "scan" ? (tp ? `${tp}, shape from photo` : m.heightCm ? `${showLen(m.scan.w[k] * m.heightCm)} across · photo` : "From your photo") : tp || (src === "weight" ? "From your weight" : src === "guess" ? "Follows the rest" : "—");
     rows += `<div class="kv"><span>${esc(label)}</span><b>${esc(v)}</b></div>`;
   }
-  return sect("Your shape") + `<div class="glass pad"><p class="bwhy">${any && on ? "The model is the reference body reshaped to your numbers." : "The model is showing the reference body: an adult man, 172 cm."} It shows proportions. It cannot tell muscle from fat, and it is not a scan of your insides.</p>${rows}
+  return sect("Your shape") + `<div class="glass pad"><p class="bwhy">${lead} It shows proportions. It cannot tell muscle from fat, and it is not a scan of your insides.</p>${rows}
     <div class="acts2"><button type="button" class="tp-btn" data-act="bodyMeasure">${icon("pencil")} Measurements</button><button type="button" class="tp-btn tp-ghost" data-act="bodyScan">${icon("body")} Scan from photos</button></div>
     ${any ? `<label class="bswitch"><input type="checkbox" data-chg="bodyFit"${on ? " checked" : ""}> Fit the model to me</label>` : ""}
     ${m.scan ? `<p class="small muted">Photo scan from ${esc(nice(m.scan.on))}. The photo itself was never stored or sent anywhere. <button type="button" class="blink" data-act="bodyScanClear">Remove the scan</button></p>` : ""}
@@ -297,13 +315,14 @@ VIEWS.body = () => {
 ACT.goBody = () => go("body");
 ACT.bodyBack = () => { B.sel = null; go("progress"); };
 ACT.bodyRetry = () => { B.state = "idle"; render(); };
-ACT.bodyLayer = (d) => { if (B.layer === d.v) return; B.layer = d.v; B.sel = null; B.filter = null; render(); };
+ACT.bodyLayer = (d) => { if (B.layer === d.v) return; B.layer = d.v; B.sel = null; B.filter = null; render(); if (B.view) B.view.reset(); };
 ACT.bodyLens = (d) => { if (B.lens === d.v) return; B.lens = d.v; B.filter = null; render(); };
 ACT.bodyFilter = (d) => { B.filter = B.filter === d.v ? null : d.v; render(); };
-ACT.bodyClear = () => { B.sel = null; render(); };
-ACT.bodyTurn = () => { if (!B.view) return; const front = Math.cos(B.view.cam.yaw) > 0; B.view.glide({ yaw: front ? Math.PI - 0.42 : -0.42 }); };
+ACT.bodyClear = () => { B.sel = null; render(); if (B.view) B.view.reset(); };   // closing a card steps back to the whole body
+ACT.bodyTurn = () => { if (!B.view) return; hideHint(); const front = Math.cos(B.view.cam.yaw) > 0; B.view.glide({ yaw: front ? Math.PI - 0.42 : -0.42 }); };
 ACT.bodyBig = () => { B.big = !B.big; document.documentElement.classList.toggle("bodybig", B.big); render(); };
 ACT.bodyPick = (d) => {
+  hideHint();
   B.sel = B.sel === d.k ? null : d.k;
   render();
   if (!B.sel) return;
@@ -355,5 +374,11 @@ ACT.bodyMeasureSave = () => {
   closeSheet(); B.layer = "shape"; render(); toast("Saved");
 };
 CHG.bodyFit = (v, d, el) => { S.me.settings.body_fit = !!el.checked; touchMe(); applyFit(); render(); };
+ACT.bodyScan = () => {
+  if (!B.atlas) return toast("The model has to load first");
+  openScan({ head: () => B.atlas.head, done: () => { B.layer = "shape"; B.sel = null; render(); } });
+};
 ACT.bodyScanClear = () => { delete S.me.settings.bodyscan; touchMe(); render(); toast("Scan removed"); };
 export { measures, applyFit };
+// For the tests: the scales the model is currently drawn at.
+if (typeof window !== "undefined") { window.__bodyScales = () => (B.atlas ? scalesFor(refHead(), fitOn() ? measures() : {}).scales : null); window.__body = B; window.__bodyFit = { scalesFor, fit, referenceTape }; }

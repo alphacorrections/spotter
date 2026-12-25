@@ -108,7 +108,8 @@ export function recoveryState({ health = [], activities = [], now = Date.now() }
   else if (sleep != null && sleepBase && sleep < sleepBase * 0.85) reasons.push("sleep is down more than 15 percent on your usual");
   if (readiness != null && readiness < 65) reasons.push(`readiness is ${readiness}`);
   if (rough >= 2) reasons.push(`${rough} sessions felt rough this week`);
-  return { sleep, sleepBase, readiness, rough, poor: reasons.length > 0, reasons };
+  // `sleep` needs three nights before it can flag anything. `sleepSeen` is what to show: the average of the nights there are.
+  return { sleep, sleepSeen: recent.length ? Math.round(avg(recent)) : null, nights: recent.length, sleepBase, readiness, rough, poor: reasons.length > 0, reasons };
 }
 
 /**
@@ -241,7 +242,7 @@ export function systemStatus({ activities = [], health = [], now = Date.now(), a
   const stepDays = new Map();
   for (const h of health) if (h.steps && h.day > dayOf(since(7))) stepDays.set(h.day, Math.max(stepDays.get(h.day) || 0, h.steps));
   for (const a of done) if (a.domain === "walking" && t(a) >= since(7)) { const n = ((a.efforts || [])[0] || {}).steps || 0, d = dayOf(a.started_at); if (n) stepDays.set(d, Math.max(stepDays.get(d) || 0, n)); }
-  const steps = stepDays.size >= 2 ? Math.round(avg([...stepDays.values()])) : null;
+  const steps = stepDays.size ? Math.round(avg([...stepDays.values()])) : null;
   const rec = recoveryState({ health, activities, now });
   const stepGoal = age != null && age >= 60 ? 6000 : 8000;
   const level = (v, good, some) => (v == null ? "none" : v >= good ? "good" : v >= some ? "some" : "low");
@@ -249,8 +250,8 @@ export function systemStatus({ activities = [], health = [], now = Date.now(), a
   return {
     cardio: { easy, hard, points, level: easy + hard === 0 ? "none" : level(points, 150, 60) },
     lifting: { perWeek: Math.round(liftDays * 10) / 10, level: liftDays === 0 ? "none" : level(liftDays, 2, 1) },
-    steps: { avg: steps, goal: stepGoal, level: level(steps, stepGoal, stepGoal * 0.6) },
-    sleep: { minutes: rec.sleep, level: level(rec.sleep, 420, 360) },
+    steps: { avg: steps, days: stepDays.size, goal: stepGoal, level: level(steps, stepGoal, stepGoal * 0.6) },
+    sleep: { minutes: rec.sleepSeen, nights: rec.nights, level: level(rec.sleepSeen, 420, 360) },
     heat: { sessions: hot.length, minutes: hotMin, cold: cold.length, level: hot.length ? (hot.length >= 2 ? "good" : "some") : "none" },
     restingHr: rhr.length ? Math.round(avg(rhr)) : null,
     recovery: rec,

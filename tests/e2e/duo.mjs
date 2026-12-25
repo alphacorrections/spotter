@@ -9,7 +9,9 @@ export const SIZES = [
   ["app-open", 669, 951], ["app-open-side", 951, 669], ["app-split", 469, 669],
   ["tab-closed", 382, 580], ["tab-closed-side", 594, 368], ["tab-open", 669, 867], ["tab-open-side", 951, 585],
 ];
-const SCREENS = ["today", "plans", "progress", "friends", "calendar", "coach", "eat", "prefs", "routines", "notify", "ask", "wear", "saved", "editor", "mobility", "log"];
+// DUO_ONLY=body,progress checks just those screens.
+const ONLY = process.env.DUO_ONLY ? process.env.DUO_ONLY.split(",") : null;
+const SCREENS = ["today", "plans", "progress", "friends", "calendar", "coach", "eat", "prefs", "routines", "notify", "ask", "wear", "saved", "editor", "mobility", "body", "log"].filter((s) => !ONLY || ONLY.includes(s));
 const FOLD = 334;
 
 // What the rules measure, run inside the page.
@@ -117,8 +119,11 @@ try {
     for (const s of SCREENS) {
       if (s === "log") { await p.goto(APP + "#today"); await p.waitForTimeout(300); await act(p, "start").catch(() => {}); await p.locator("#lift0").waitFor({ timeout: 5000 }).catch(() => {}); }
       else { await p.goto(APP + "#" + s); await p.waitForTimeout(250); }
+      if (s === "body") { await p.waitForFunction(() => document.querySelector(".bcanvas") && document.querySelector(".bcanvas").width > 10, null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(500); }
       await snap(s);
+      if (s === "body") { await act(p, "bodyPick", '[data-k="quads"]').catch(() => {}); await p.waitForTimeout(500); await snap("body-picked"); await act(p, "bodyLayer", '[data-v="shape"]'); await p.waitForTimeout(400); await snap("body-shape"); }
     }
+    if (ONLY && !ONLY.includes("log")) { if (p.errors.length) report[size].errors = p.errors; await p.context().close(); console.log("shot", size); continue; }
     // Log screen extras: a set logged (rest timer), a sheet, a toast, the update bar.
     const w0 = p.locator('#lift0 .setrow.next input[data-f="weight"]');
     if (await w0.count() && !(await w0.inputValue())) { await w0.fill("40"); await w0.blur(); }

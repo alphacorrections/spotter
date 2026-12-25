@@ -5,7 +5,7 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 import { parseAtlas } from "../../src/app/body3d.js";
 import { scalesFor, fit, referenceTape, RINGS } from "../../src/engine/bodyfit.mjs";
-import { levelsFrom, measureFront, measureSide, sharesOf, toCm, runs, extent, LM } from "../../src/engine/bodyscan.mjs";
+import { levelsFrom, measureFront, measureSide, sharesOf, toCm, runs, extent, LM, photoOnly, PHOTO_RINGS } from "../../src/engine/bodyscan.mjs";
 
 const buf = zlib.gunzipSync(fs.readFileSync(new URL("../../assets/body/atlas-1.bin", import.meta.url)));
 const atlas = parseAtlas(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
@@ -59,6 +59,19 @@ test("a side photo gives depth at the same levels", () => {
   const big = fitted({ waist: 1.2 }), f2 = measureFront(silhouette(big.pos, "front", big.axes).mask, silhouette(big.pos, "front", big.axes).lm, LV), s2 = measureSide(silhouette(big.pos, "side").mask, sharesOf(f2));
   const { scales } = scalesFor(H, { scan: { w: f2.frac, d: s2.frac } });
   assert.ok(Math.abs(scales.waist[1] - 1.2) < 0.06, `waist depth x${scales.waist[1].toFixed(3)}`);
+});
+test("a photo is trusted for the trunk and legs only: arms and neck are left to the tape", () => {
+  const { mask, lm } = silhouette(atlas.pos), front = photoOnly(measureFront(mask, lm, LV));
+  assert.deepEqual(Object.keys(front.frac).sort(), [...PHOTO_RINGS].sort());
+  assert.ok(!front.lines.arm && !front.lines.forearm);
+  const side = photoOnly(measureSide(silhouette(atlas.pos, "side").mask, sharesOf(front)));
+  assert.ok(side.frac.thigh == null, "the hands hang in front of the thigh in a side photo");
+  // with no arm in the scan, the arm follows body weight
+  const { from } = scalesFor(H, { heightCm: 180, weightKg: 90, scan: { w: front.frac, d: side.frac } });
+  assert.equal(from.waist, "scan"); assert.equal(from.arm, "weight"); assert.equal(from.neck, "weight");
+  // and with no weight either, half of what the measured parts show
+  assert.equal(scalesFor(H, { scan: { w: front.frac, d: side.frac } }).from.arm, "guess");
+  assert.equal(photoOnly({ ok: false, why: "x" }).ok, false);
 });
 test("a picture with the body cut off is refused with a reason", () => {
   const { mask, lm } = silhouette(atlas.pos);

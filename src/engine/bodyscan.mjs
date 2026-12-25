@@ -53,6 +53,16 @@ const P = (lm, i) => lm[i], mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y
  * Returns { ok, why, top, bottom, lines, frac }. A line is { x0, y0, x1, y1 } across the body at one level;
  * frac is each width as a share of body height.
  */
+// What a photo is used for. Arms and neck are left out: with a real pose model their width read up to 25% off on
+// bodies of known shape (an arm against the body has no outline of its own), so they follow weight or a tape instead.
+export const PHOTO_RINGS = ["shoulders", "chest", "waist", "hips", "thigh", "calf"];
+/** Keep only the lines a photo is trusted for, and work the shares out again. */
+export function photoOnly(res) {
+  if (!res || !res.ok) return res;
+  for (const k of Object.keys(res.lines)) if (!PHOTO_RINGS.includes(k)) delete res.lines[k];
+  res.frac = fractions(res.lines, res.bottom - res.top + 1);
+  return res;
+}
 export function measureFront(mask, lm, lv) {
   const e = extent(mask);
   if (e.top < 0 || e.height < mask.h * 0.35) return { ok: false, why: "The whole body needs to be in the picture, head to feet." };
@@ -88,12 +98,13 @@ export function measureFront(mask, lm, lv) {
   const legs = [leg(P(lm, LM.hipL), P(lm, LM.knL), P(lm, LM.anL)), leg(P(lm, LM.hipR), P(lm, LM.knR), P(lm, LM.anR))];
   // Arms: across the arm, square to it, so it does not matter how far out they are held.
   const across = (a, b, t) => {
-    const x = lerp(a.x, b.x, t), y = lerp(a.y, b.y, t), dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, lim = H * 0.09;
+    const x = lerp(a.x, b.x, t), y = lerp(a.y, b.y, t), dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, lim = H * 0.075;
     const walk = (s) => { let k = 0; while (k < lim && at(mask, Math.round(x + nx * s * (k + 1)), Math.round(y + ny * s * (k + 1)))) k++; return k; };
     if (!at(mask, Math.round(x), Math.round(y))) return null;
     let p = walk(1), q = walk(-1);
     // one side ran on into the body: the arm is against it. Mirror the free side.
-    if (p >= lim - 1 || p > q * 1.7) p = q; else if (q >= lim - 1 || q > p * 1.7) q = p;
+    if (p >= lim - 1 && q >= lim - 1) return null;
+    if (p >= lim - 1) p = q; else if (q >= lim - 1) q = p;
     return { x0: x - nx * q, y0: y - ny * q, x1: x + nx * p, y1: y + ny * p };
   };
   const arms = [[LM.shL, LM.elL, LM.wrL], [LM.shR, LM.elR, LM.wrR]].map(([s, el, w]) => ({ arm: across(P(lm, s), P(lm, el), lv.arm), forearm: across(P(lm, el), P(lm, w), lv.forearm) }));
@@ -122,7 +133,8 @@ export function measureSide(mask, shares) {
   const e = extent(mask);
   if (e.top < 0 || e.height < mask.h * 0.35) return { ok: false, why: "The whole body needs to be in the picture, head to feet." };
   const lines = {};
-  for (const k of ["neck", "chest", "waist", "hips", "thigh", "calf"]) {
+  // Not the thigh: in a side photo the hands hang in front of it. Its depth follows its width from the front instead.
+  for (const k of ["chest", "waist", "hips", "calf"]) {
     if (shares[k] == null) continue;
     const y = Math.round(e.top + shares[k] * e.height), rs = runs(mask, y);
     if (rs.length) lines[k] = { x0: rs[0][0], y0: y, x1: rs[rs.length - 1][1], y1: y };
@@ -138,3 +150,66 @@ export function sharesOf(front) {
 
 /** Shares of height into centimetres. */
 export function toCm(frac, heightCm) { const o = {}; for (const [k, v] of Object.entries(frac || {})) o[k] = Math.round(v * heightCm * 10) / 10; return o; }
+
+// ------------------------------------------------------------------ sharpening the outline with the photo's own colours
+/**
+ * The pose model's outline is coarse: it fills the gap between an arm and the body, and its edge can sit a little
+ * off. This tidies it using the picture itself. Pixels along the limbs and in the middle of the torso are surely
+ * the person; pixels well outside the outline are surely background. Everything in between is decided by which
+ * of the two it looks more like.
+ *   rgba  Uint8ClampedArray of the photo, same size as the mask
+ * Returns a new mask.
+ */
+export function refineMask(rgba, mask, lm) {
+  const { w, h } = mask, N = w * h, e = extent(mask);
+  if (e.top < 0) return mask;
+  const H = e.height, r = Math.max(4, Math.round(H / 80));
+  // how far each pixel is inside or outside the outline (city blocks, capped)
+  const CAP = r * 3 + 2, inD = new Uint16Array(N), outD = new Uint16Array(N);
+  for (let i = 0; i < N; i++) { inD[i] = mask.data[i] ? CAP : 0; outD[i] = mask.data[i] ? 0 : CAP; }
+  for (const D of [inD, outD]) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!D[i]) continue; let v = D[i]; if (x > 0) v = Math.min(v, D[i - 1] + 1); if (y > 0) v = Math.min(v, D[i - w] + 1); D[i] = v; }
+    for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const i = y * w + x; if (!D[i]) continue; let v = D[i]; if (x < w - 1) v = Math.min(v, D[i + 1] + 1); if (y < h - 1) v = Math.min(v, D[i + w] + 1); D[i] = v; }
+  }
+  // surely the person: along the bones and inside the trunk
+  const sure = new Uint8Array(N), p = (i) => lm[i];
+  const stroke = (a, b, rad) => {
+    if (!a || !b) return;
+    const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x) - rad)), x1 = Math.min(w - 1, Math.ceil(Math.max(a.x, b.x) + rad)), y0 = Math.max(0, Math.floor(Math.min(a.y, b.y) - rad)), y1 = Math.min(h - 1, Math.ceil(Math.max(a.y, b.y) + rad));
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2)), qx = a.x + dx * t - x, qy = a.y + dy * t - y; if (qx * qx + qy * qy <= rad * rad && mask.data[y * w + x]) sure[y * w + x] = 1; }
+  };
+  const limb = H * 0.012;
+  for (const [a, b] of [[LM.shL, LM.elL], [LM.elL, LM.wrL], [LM.shR, LM.elR], [LM.elR, LM.wrR], [LM.hipL, LM.knL], [LM.knL, LM.anL], [LM.hipR, LM.knR], [LM.knR, LM.anR]]) stroke(p(a), p(b), limb);
+  if (p(LM.shL) && p(LM.shR) && p(LM.hipL) && p(LM.hipR)) {
+    const c = { x: (p(LM.shL).x + p(LM.shR).x + p(LM.hipL).x + p(LM.hipR).x) / 4, y: (p(LM.shL).y + p(LM.shR).y + p(LM.hipL).y + p(LM.hipR).y) / 4 };
+    const inn = (q) => ({ x: c.x + (q.x - c.x) * 0.7, y: c.y + (q.y - c.y) * 0.85 });
+    const sl = inn(p(LM.shL)), sr = inn(p(LM.shR)), hl = inn(p(LM.hipL)), hr = inn(p(LM.hipR));
+    for (let t = 0; t <= 1; t += 0.04) stroke({ x: sl.x + (hl.x - sl.x) * t, y: sl.y + (hl.y - sl.y) * t }, { x: sr.x + (hr.x - sr.x) * t, y: sr.y + (hr.y - sr.y) * t }, limb);
+  }
+  if (p(LM.nose)) stroke(p(LM.nose), p(LM.nose), H * 0.03);
+  // what the person and the background look like: colour counts, 16 levels a channel
+  const bin = (i) => ((rgba[i * 4] >> 4) << 8) | ((rgba[i * 4 + 1] >> 4) << 4) | (rgba[i * 4 + 2] >> 4);
+  const fg = new Float32Array(4096), bg = new Float32Array(4096);
+  let nf = 0, nb = 0;
+  const y0 = Math.max(0, e.top - Math.round(H * 0.1)), y1 = Math.min(h - 1, e.bottom + Math.round(H * 0.05));
+  // The person's colours are sampled from everything well inside the rough outline, shaded sides included.
+  // (That takes in a little background from the gaps we are about to open, which the test below allows for.)
+  for (let y = y0; y <= y1; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (sure[i] || inD[i] > r) { fg[bin(i)]++; nf++; } else if (!mask.data[i] && outD[i] > r) { bg[bin(i)]++; nb++; } }
+  if (nf < 200 || nb < 200) return mask;
+  // spread each count to its neighbours so a slightly different shade still counts
+  const blur = (a) => { const o = new Float32Array(4096); for (let R = 0; R < 16; R++) for (let G = 0; G < 16; G++) for (let B = 0; B < 16; B++) { let s = 0; for (let dr = -1; dr <= 1; dr++) for (let dg = -1; dg <= 1; dg++) for (let db = -1; db <= 1; db++) { const rr = R + dr, gg = G + dg, bb = B + db; if (rr < 0 || gg < 0 || bb < 0 || rr > 15 || gg > 15 || bb > 15) continue; s += a[(rr << 8) | (gg << 4) | bb] * (dr || dg || db ? 0.35 : 1); } o[(R << 8) | (G << 4) | B] = s; } return o; };
+  const F = blur(fg), Bk = blur(bg);
+  const out = new Uint8Array(mask.data);
+  for (let y = y0; y <= y1; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (sure[i]) continue;
+    const k = bin(i), pf = (F[k] + 0.5) / nf, pb = (Bk[k] + 0.5) / nb;
+    if (mask.data[i]) { if (pb > pf * 4) out[i] = 0; }
+    else if (outD[i] <= r && pf > pb * 6) out[i] = 1;
+  }
+  // keep what is joined to the sure pixels; drop loose flecks
+  const keep = new Uint8Array(N), stack = [];
+  for (let i = 0; i < N; i++) if (sure[i] && out[i]) { keep[i] = 1; stack.push(i); }
+  while (stack.length) { const i = stack.pop(), x = i % w; for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < N && out[j] && !keep[j]) { keep[j] = 1; stack.push(j); } }
+  return { w, h, data: keep };
+}

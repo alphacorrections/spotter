@@ -71,6 +71,22 @@ try {
   const on = await p.locator('[data-act="planFocus"].on').innerText();
   await fold(OPEN);
   ck((await p.locator('[data-act="planFocus"].on').innerText()) === on && (await paned()), "a plan filter you picked survives an unfold", on);
+
+  // The Body screen: what you picked and the 3D view itself ride through a fold.
+  await fold(CLOSED);
+  await p.goto(APP + "#body");
+  await p.waitForFunction(() => window.__body && window.__body.view && window.__body.state === "ready", null, { timeout: 30000 });
+  await act(p, "bodyLayer", '[data-v="bone"]'); await act(p, "bodyPick", '[data-k="leg_bones"]'); await p.locator("#bodysel").waitFor();
+  await p.evaluate(() => { window.__body.view.mark = 1; });
+  await fold(OPEN);
+  const same = () => p.evaluate(() => { const b = window.__body, c = document.querySelector("#bodystage .bcanvas"); return b.sel === "leg_bones" && b.layer === "bone" && !!b.view && b.view.mark === 1 && !!c && Math.abs(c.clientWidth - document.getElementById("bodystage").clientWidth) <= 2; });
+  ck((await paned()) && (await same()), "unfolding on the Body screen keeps what you picked and the same 3D view, in two panes");
+  const stg = await p.locator("#bodystage").boundingBox(), card = await p.locator("#bodysel").boundingBox();
+  ck(stg.x + stg.width <= 334 && card.x >= 334, "the model sits left of the fold and its card right of it", JSON.stringify([stg, card]));
+  await fold(CLOSED);
+  ck(!(await paned()) && (await same()), "closing again puts it back in one column, model still drawn at the new width");
+  const ctl = await p.locator("#bodystage .bctl.br").boundingBox();
+  ck(ctl.y > 240 || ctl.x + ctl.width <= 466 - 84, "folded, the model's own buttons stay clear of the clock pill", JSON.stringify(ctl));
   ck(p.errors.length === 0, "no page errors", p.errors.join(" | "));
 } finally { await browser.close(); app.close(); }
 console.log(`passed: ${count()}   failed: ${bad}`);

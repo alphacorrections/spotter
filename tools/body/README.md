@@ -38,3 +38,25 @@ The file format is read by `parseAtlas` in `src/app/body3d.js`. If the format ch
 the file name so phones do not mix an old file with new code.
 
 The build takes about 20 seconds. The source meshes are not kept in this repository (about 60 MB).
+
+## The photo scan's reference
+
+A photo scan gives widths as shares of the person's height. To turn those into "how much wider than the
+model", the app compares them with the model's own outline read by the same scanner
+(`src/data/scan-ref.json`). Whatever the scanner does consistently then cancels out.
+
+`node tools/body/calibrate-scan.mjs` rebuilds that file: it opens the app in headless Chromium, draws the
+reference body as a photo (plain wall, skin tone), and runs the real scan on it. Run it again whenever
+`atlas-1.bin`, the files in `assets/scan/`, or the measuring code in `src/engine/bodyscan.mjs` change.
+
+- `--check` prints how well it then reads two bodies of known shape (no file is written).
+  Last run: trunk and leg widths within 5% of what was drawn, depths within 6%.
+- `--fixtures tests/e2e/fixtures` saves the front and side pictures the browser tests use
+  (`body-front.jpg`, `body-side.jpg`: the model drawn with waist x1.25, hips x1.12, shoulders x1.04).
+  They are pictures of the model, so the notice in `assets/body/NOTICE.md` covers them too.
+
+Arms and neck are not read from photos. On bodies of known shape the arm width came out up to 25% off
+(an arm against the body has no outline of its own), so those follow body weight or a tape. The thigh's
+depth is not read from the side photo either: the hands hang in front of it.
+
+All of this was checked on drawings of the model, in Chromium. It has not been checked on photos of people.

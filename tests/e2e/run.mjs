@@ -251,6 +251,163 @@ try {
   await act(k, "liftOpen", '[data-id="Dumbbell_Walking_Lunge"]'); await see(k, "Estimated one-rep max"); await snap(k, "lift-chart"); await tap(k, "#sheet [data-close]");
   ok("Progress charts a lift across sessions");
 
+  // ---- Body: the 3D model on the Progress page
+  {
+    const tabs = await k.locator(".nav [data-nav]").evaluateAll((els) => els.map((e) => e.dataset.nav).join(" "));
+    check(tabs === "today progress friends plans add", "the tabs run Today, Progress, Friends, Plans, then the + button", tabs);
+    const ready = (p) => p.waitForFunction(() => window.__body && window.__body.view && window.__body.state === "ready" && document.querySelector(".bcanvas") && document.querySelector(".bcanvas").width > 10, null, { timeout: 30000 });
+    const sel = () => k.evaluate(() => window.__body.sel);
+    check((await k.locator('.bodyrow [data-act="goBody"]').count()) === 1, "Progress has a Body row");
+    await act(k, "goBody"); await ready(k); await k.waitForTimeout(300);
+    const info = await k.evaluate(() => { const b = window.__body, c = document.querySelector(".bcanvas"); return { groups: b.atlas.groups.length, tris: b.atlas.idx.length / 3, hash: location.hash, tab: document.querySelector(".nav .on")?.dataset.nav, w: c.width, h: c.height }; });
+    check(info.hash === "#body" && info.tab === "progress", "it opens the Body screen, with the Progress tab still lit", JSON.stringify(info));
+    check(info.groups === 53 && info.tris > 150000 && info.w >= 300 && info.h >= 300, "the model loads: 53 named parts, about 200,000 triangles", JSON.stringify(info));
+    await snap(k, "body");
+    const hint0 = await k.locator(".bhint").count();
+    // A few sessions are logged by now: every tracked muscle has a status worked out from them.
+    const st = await k.evaluate(() => { const d = window.__body.data.st; return { sessions: d.sessions, n: d.order.length, units: Object.fromEntries(d.order.map((u) => [u, d.units[u].status + ":" + d.units[u].sets7 + ":" + d.units[u].fresh])), head: document.querySelector(".bhead").innerText }; });
+    console.log("body statuses:", JSON.stringify(st));
+    const quads = st.units.quads.split(":");
+    check(st.sessions >= 1 && st.n === 21 && /^(starting|steady|growing|low)$/.test(quads[0]) && +quads[1] > 0, "the muscles your sessions reached get a status, with the sets that reached them counted", st.units.quads);
+    const rowTags = await k.locator('.blist [data-act="bodyPick"]').evaluateAll((els) => els.map((e) => e.dataset.k + ":" + e.querySelector(".btag").innerText.trim()));
+    const LABEL = { growing: "Growing", steady: "Holding", stalled: "Stalled", over: "Overreaching", low: "Under-dosed", fading: "Fading", starting: "Starting", none: "No data" };
+    check(rowTags.length === 21 && rowTags.every((r) => { const [u, tag] = r.split(":"); return LABEL[st.units[u].split(":")[0]] === tag; }) && st.head.length > 20, "every tracked muscle is listed with that status, under a plain-words summary", rowTags.slice(0, 4).join(" "));
+    // Pick from the list: the card opens with the numbers behind the colour.
+    await act(k, "bodyPick", '[data-k="quads"]'); await k.locator("#bodysel").waitFor();
+    const card = await k.locator("#bodysel").innerText();
+    check((await sel()) === "quads" && /Quads/.test(card) && /sets a week, last 4 weeks/.test(card) && /Last trained/.test(card) && /Walking Lunge/.test(card), "picking a muscle shows its sets a week, when it was last trained and the lifts behind it", card.replace(/\n/g, " | ").slice(0, 260));
+    check(await k.evaluate(() => { const b = window.__body, id = b.atlas.groups.find((g) => g.key === "quads").id; return b.view.selected.includes(id) && b.view.dim > 0; }), "and the model lights that muscle and dims the rest");
+    await snap(k, "body-picked");
+    check(hint0 === 1 && (await k.locator(".bhint").count()) === 0 && (await k.evaluate(() => localStorage.getItem("spotter.bodyhint"))) === "1", "the drag-to-turn hint shows once and goes away at the first pick");
+    const zoomed = await k.evaluate(() => window.__body.view.cam.dist);
+    await act(k, "bodyClear"); check((await sel()) === null && (await k.locator("#bodysel").count()) === 0 && zoomed < 0.9 && (await k.evaluate(() => window.__body.view.cam.dist)) === 1, "closing the card steps back out to the whole body", String(zoomed));
+    // Tap the model itself.
+    const spot = await k.evaluate(() => { const b = window.__body, c = document.querySelector(".bcanvas").getBoundingClientRect();
+      for (let fy = 0.3; fy < 0.8; fy += 0.025) for (let fx = 0.3; fx < 0.7; fx += 0.025) { const g = b.view.pick(c.width * fx, c.height * fy), grp = b.atlas.groups.find((q) => q.id === g); if (grp && grp.layer === 1 && b.data.st.units[grp.key]) return { x: c.left + c.width * fx, y: c.top + c.height * fy, key: grp.key }; }
+      return null; });
+    check(!!spot, "the model is drawn: a muscle is found under the pointer");
+    await k.mouse.click(spot.x, spot.y); await k.waitForTimeout(250);
+    check((await sel()) === spot.key && (await k.locator("#bodysel").count()) === 1, "tapping a muscle on the model opens its card", spot.key + " -> " + (await sel()));
+    await k.waitForTimeout(450); await k.mouse.click(spot.x, spot.y); await k.waitForTimeout(250);   // a second tap inside 320 ms is a double tap, which resets the view instead
+    check((await sel()) === null, "tapping it again lets go");
+    await k.waitForTimeout(450); await k.mouse.move(spot.x, spot.y); await k.mouse.down(); await k.mouse.move(spot.x + 60, spot.y, { steps: 5 }); await k.mouse.up();
+    const turned = await k.evaluate(() => window.__body.view.cam.yaw);
+    await k.waitForTimeout(450); await k.mouse.dblclick(spot.x, spot.y); await k.waitForTimeout(200);
+    const home = await k.evaluate(() => [window.__body.view.cam.yaw, window.__body.view.home.yaw, window.__body.sel]);
+    check(Math.abs(turned - home[1]) > 0.2 && Math.abs(home[0] - home[1]) < 0.01 && home[2] !== undefined, "dragging turns the model, and a double tap puts it back", JSON.stringify([turned, home]));
+    if (await sel()) await act(k, "bodyClear");
+    // Recovery view: the legs were trained minutes ago.
+    await act(k, "bodyLens", '[data-v="recovery"]');
+    const recText = await k.locator(".bhead").innerText(), busy = Object.keys(st.units).filter((u) => st.units[u].endsWith(":rebuilding"));
+    check(busy.length > 0 && /^Rebuilding:/.test(recText) && (await k.locator('.blegend [data-v="rebuilding"] b').innerText()) === String(busy.length), "the recovery view names what is still rebuilding from the last session", recText.slice(0, 160));
+    await act(k, "bodyFilter", '[data-v="rebuilding"]');
+    const shown = await k.locator('.blist [data-act="bodyPick"]').count();
+    check(shown === busy.length && shown < 21 && (await k.evaluate(() => window.__body.filter)) === "rebuilding", "tapping a legend chip filters the list and the model to that state", String(shown));
+    await act(k, "bodyLens", '[data-v="progress"]');
+    // Skeleton and organs.
+    await act(k, "bodyLayer", '[data-v="bone"]'); await see(k, "Your skeleton");
+    await act(k, "bodyPick", '[data-k="leg_bones"]');
+    check(/sets through it/.test(await k.locator("#bodysel").innerText()) && (await k.evaluate(() => window.__body.view.show.bone && !window.__body.view.show.muscle)), "the skeleton shows which bones took load this week");
+    await act(k, "bodyLayer", '[data-v="organ"]'); await see(k, "Your systems this week");
+    await act(k, "bodyPick", '[data-k="sys:heart"]');
+    const heart = await k.locator("#bodysel").innerText();
+    check(/Cardio, last 7 days/.test(heart) && /\d+ of 150/.test(heart) && /Not a medical check/.test(heart), "the heart card reads the week's cardio against the 150-minute target, and says it is not a medical check", heart.replace(/\n/g, " | ").slice(0, 200));
+    await act(k, "bodyPick", '[data-k="sys:brain"]');
+    check(/Sleep, 1 night logged this week\s+7h 30m/.test(await k.locator("#bodysel").innerText()), "the brain card shows the sleep you logged, and how many nights it is going on", (await k.locator("#bodysel").innerText()).replace(/\n/g, " | ").slice(0, 160));
+    await snap(k, "body-organs");
+    // Shape: measurements reshape the model.
+    await act(k, "bodyLayer", '[data-v="shape"]'); await see(k, "Your shape");
+    check((await k.evaluate(() => Object.values(window.__bodyScales()).every((v) => v[0] === 1 && v[1] === 1))) && /reference body: an adult man.*Add your height/s.test(await k.locator(".tp-wrap").innerText()), "with a weight but no height the model stays the reference body, and says why");
+    await act(k, "bodyMeasure"); await k.fill("#bmft", "5"); await k.fill("#bmin", "11"); await k.fill("#bm_waist", "38"); await act(k, "bodyMeasureSave");
+    s = await state(k);
+    const waistRow = s.body.find((x) => x.kind === "waist");
+    check(waistRow && waistRow.value === 38 && waistRow.unit === "in" && Math.abs(s.me.height_cm - 180.3) < 0.2, "height and a waist measurement are saved", JSON.stringify(waistRow) + " " + s.me.height_cm);
+    let sc = await k.evaluate(() => window.__bodyScales());
+    check(Math.abs(sc.waist[0] - 1.192) < 0.02 && sc.arm[0] > 1.02 && sc.arm[0] < 1.08, "the model's waist follows the tape, and the arms follow body weight", JSON.stringify([sc.waist, sc.arm]));
+    check(await k.evaluate(() => window.__body.fitKey === JSON.stringify(window.__bodyScales())), "and the model is redrawn at that shape");
+    check(/reshaped to your numbers/.test(await k.locator(".tp-wrap").innerText()), "and the screen says the model is now reshaped to your numbers");
+    await k.locator('[data-chg="bodyFit"]').click(); await k.waitForTimeout(200);
+    check((await k.evaluate(() => Object.values(window.__bodyScales()).every((v) => v[0] === 1))) && /Fitting is switched off/.test(await k.locator(".tp-wrap").innerText()), "Fit the model to me can be switched off");
+    await k.locator('[data-chg="bodyFit"]').click(); await k.waitForTimeout(200);
+    check((await state(k)).me.settings.body_fit === true, "and back on");
+    // Photo scan: read on the phone, nothing sent, only proportions kept.
+    const sent = []; const watch = (r) => sent.push(r.method() + " " + r.url()); k.on("request", watch);
+    const pick = async (view, file) => { const [fc] = await Promise.all([k.waitForEvent("filechooser"), tap(k, `#sheet [data-act="scanPick"][data-view="${view}"]`)]); await fc.setFiles(path.join(ROOT, "tests/e2e/fixtures", file)); };
+    await act(k, "bodyScan"); await see(k, "For a good read");
+    check(/not saved and not sent anywhere/.test(await k.locator("#sheet").innerText()) && /cannot see muscle, fat/.test(await k.locator("#sheet").innerText()), "the scan says up front what a photo can and cannot do, and that it stays on the phone");
+    await pick("front", "body-front.jpg");
+    await k.getByText("Check the lines").first().waitFor({ timeout: 90000 });
+    const rows = await k.locator("#scanrows .kv").evaluateAll((els) => els.map((e) => e.querySelector("span").innerText.trim()).join(","));
+    check(rows === "Shoulders,Chest,Waist,Hips,Thigh,Calf" && (await k.locator("#scansvg circle.grab").count()) === 16, "a front photo is read into six measuring lines you can check: trunk and legs, not arms", rows);
+    await snap(k, "body-scan-lines");
+    // drag the right end of the waist line outward: the number follows
+    const before = await k.locator("#scanrows .kv").nth(2).innerText();
+    await k.locator("#scanbox").scrollIntoViewIfNeeded();
+    const g2 = await k.evaluate(() => { const svg = document.getElementById("scansvg"), r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, c = [...svg.querySelectorAll("circle.grab")].find((c) => +c.dataset.n === 2 && +c.dataset.e === 1); return { x: r.left + (c.cx.baseVal.value / vb.width) * r.width, y: r.top + (c.cy.baseVal.value / vb.height) * r.height }; });
+    await k.mouse.move(g2.x, g2.y); await k.mouse.down(); await k.mouse.move(g2.x + 14, g2.y, { steps: 4 }); await k.mouse.up();
+    const after = await k.locator("#scanrows .kv").nth(2).innerText();
+    check(before !== after && /Waist/.test(after), "dragging a line end changes that measurement", before.replace(/\n/g, " ") + " -> " + after.replace(/\n/g, " "));
+    await k.mouse.move(g2.x + 14, g2.y); await k.mouse.down(); await k.mouse.move(g2.x, g2.y, { steps: 4 }); await k.mouse.up();
+    await pick("side", "body-side.jpg");
+    await k.getByText("Check the side").first().waitFor({ timeout: 60000 });
+    const rowsSide = await k.locator("#scanrows .kv").evaluateAll((els) => els.map((e) => e.querySelector("span").innerText.trim()).join(","));
+    check(rowsSide === "Chest,Waist,Hips,Calf", "a side photo adds depth at the chest, waist, hips and calf", rowsSide);
+    await act(k, "scanSave"); await k.locator("#sheet").waitFor({ state: "detached" });
+    k.off("request", watch);
+    s = await state(k);
+    const scan = s.me.settings.bodyscan, raw = await k.evaluate(() => Object.values(localStorage).join("").length);
+    check(scan && Object.keys(scan.w).sort().join() === "calf,chest,hips,shoulders,thigh,waist" && Object.keys(scan.d).sort().join() === "calf,chest,hips,waist" && Object.values(scan.w).every((v) => v > 0.03 && v < 0.4), "what is kept from the photos is ten proportions, as shares of height", JSON.stringify(scan));
+    check(!/data:image|base64/.test(JSON.stringify(s)) && raw < 400000, "no picture is stored on the phone", String(raw));
+    const bad = sent.filter((r) => !/^GET (http:\/\/127\.0\.0\.1:4173\/|blob:|data:)/.test(r)), own = sent.filter((r) => /\/assets\/scan\//.test(r));
+    check(own.length >= 3 && bad.length === 0, "and nothing is sent anywhere while it is read: the only requests fetch the scanner's own files from the app", bad.slice(0, 4).join(" | ") + " of " + sent.length);
+    sc = await k.evaluate(() => window.__bodyScales());
+    // The photos are of the model drawn with hips x1.12, shoulders x1.04, waist x1.25 across and deep.
+    check(Math.abs(sc.hips[0] - 1.12) < 0.08 && Math.abs(sc.shoulders[0] - 1.04) < 0.08 && Math.abs(sc.hips[1] - 1.12) < 0.1, "the model takes the photo's hips and shoulders, within a few percent of what was drawn", JSON.stringify([sc.hips, sc.shoulders]));
+    check(Math.abs((sc.waist[0] + sc.waist[1]) / 2 - 1.192) < 0.02 && sc.waist[0] > sc.waist[1], "where there is a tape too, the tape sets the size and the photo the shape", JSON.stringify(sc.waist));
+    check(sc.arm[0] > 1.02 && sc.arm[0] < 1.08, "arms still follow body weight: a photo is not trusted for them", JSON.stringify(sc.arm));
+    const shape = await k.locator(".tp-wrap").innerText();
+    check(/38 in · tape, shape from photo/.test(shape) && /across · photo/.test(shape) && /never stored or sent/.test(shape), "Your shape says where each number came from", shape.replace(/\n/g, " | ").slice(0, 400));
+    await snap(k, "body-shape");
+    await act(k, "bodyScanClear");
+    s = await state(k);
+    check(!s.me.settings.bodyscan && Math.abs((await k.evaluate(() => window.__bodyScales())).waist[0] - 1.192) < 0.02, "the scan can be removed, and the tape takes over again");
+    // Fill the screen and back.
+    await act(k, "bodyBig"); await k.waitForTimeout(250);
+    const big = await k.evaluate(() => { const r = document.getElementById("bodystage").getBoundingClientRect(); return { on: document.documentElement.classList.contains("bodybig"), h: Math.round(r.height), vh: innerHeight, w: Math.round(r.width), vw: innerWidth }; });
+    check(big.on && big.h >= big.vh - 2 && big.w === big.vw, "the model can fill the screen", JSON.stringify(big));
+    await snap(k, "body-big");
+    await act(k, "bodyBig"); await k.waitForTimeout(200);
+    check(!(await k.evaluate(() => document.documentElement.classList.contains("bodybig"))), "and go back to the page");
+    // How it works: the rules, the limits, and where the numbers come from.
+    await act(k, "bodyHow"); await see(k, "Where the numbers come from");
+    const how = await k.locator("#sheet").innerText();
+    check((await k.locator("#sheet .bsrc a[href^=\"https://\"]").count()) >= 10 && /It is not a scan of you/.test(how) && /None of this is medical advice/.test(how) && /BodyParts3D/.test(how), "How this works lists the rules, the limits, the studies with links, and credits the anatomy", String(await k.locator("#sheet .bsrc a").count()));
+    await tap(k, "#sheet [data-close]");
+    // Leaving lets go of the model.
+    await act(k, "bodyBack"); await see(k, "Lifts");
+    check(await k.evaluate(() => window.__body.view === null && !document.querySelector(".bcanvas")), "leaving the screen lets go of the 3D view");
+    // When the model file cannot be fetched, the screen says so and the rest still works.
+    {
+      const g = await k.context().newPage(); g.errors = []; g.on("pageerror", (e) => g.errors.push(e.message));
+      await g.route("**/assets/body/atlas-1.bin", (r) => r.abort());
+      await g.goto(APP + "#body"); await g.getByText("The model did not load.").waitFor({ timeout: 15000 });
+      check((await g.locator('.blist [data-act="bodyPick"]').count()) === 21, "if the model file cannot be fetched the screen says so, and the muscle list still works");
+      await g.unroute("**/assets/body/atlas-1.bin"); await g.locator('[data-act="bodyRetry"]').click(); await ready(g);
+      check(await g.evaluate(() => window.__body.state === "ready"), "Try again loads it");
+      check(g.errors.length === 0, "with no page errors", g.errors.join(" | "));
+      await g.close();
+    }
+    // A browser with no 3D support still gets every list and card.
+    {
+      const g = await k.context().newPage(); g.errors = []; g.on("pageerror", (e) => g.errors.push(e.message));
+      await g.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return /webgl/.test(kind) ? null : real.call(this, kind, ...rest); }; });
+      await g.goto(APP + "#body"); await g.getByText("This browser cannot draw the 3D model.").waitFor({ timeout: 15000 });
+      await g.locator('[data-act="bodyPick"][data-k="quads"]').click();
+      check(/Quads/.test(await g.locator("#bodysel").innerText()) && g.errors.length === 0, "a browser that cannot draw 3D still gets the lists and cards", g.errors.join(" | "));
+      await g.close();
+    }
+  }
+
   // Plans and the editor
   await tap(k, '[data-nav="plans"]'); await see(k, "Running now"); await snap(k, "plans");
   await act(k, "planFocus", '[data-v="strength"]');
@@ -506,7 +663,9 @@ try {
   check(n("select count(*) from activities") === 8 && n("select count(*) from efforts") === localEfforts && localEfforts === 94, "all eight sessions and all 94 sets and efforts reached the database", sql("select (select count(*) from activities) || ' / ' || (select count(*) from efforts)") + " local " + localEfforts);
   check(n("select count(*) from session_checkins") === 2 && n("select count(*) from blocks") === 1 && n("select count(*) from block_changes") === 1 && n("select count(*) from programs") === 1, "check-ins, the block, the swap record and the saved plan synced");
   check(sql("select no_go->0->>'exercise_id' from profile_private") === "Barbell_Hip_Thrust" && sql("select settings->>'focus' from profile_private") === "hypertrophy", "profile, no-go list and settings synced");
-  check(n("select count(*) from exercises where source = 'user'") === 1 && n("select count(*) from nutrition_targets") === 1 && n("select count(*) from body_metrics") === 1 && n("select count(*) from daily_health") === 1 && n("select count(*) from saved_links where tried_on is not null") === 1, "custom lift, eating target, weight, sleep and the saved link synced");
+  check(n("select count(*) from exercises where source = 'user'") === 1 && n("select count(*) from nutrition_targets") === 1 && n("select count(*) from body_metrics") === 2 && n("select count(*) from daily_health") === 1 && n("select count(*) from saved_links where tried_on is not null") === 1, "custom lift, eating target, weight, waist, sleep and the saved link synced");
+  check(sql("select value::float || unit from body_metrics where kind = 'waist'") === "38in" && Math.abs(+sql("select height_cm from profile_private") - 180.3) < 0.2 && sql("select coalesce(settings->>'body_fit', '') || '/' || coalesce(settings->>'bodyscan', 'none') from profile_private") === "true/none",
+    "the Body screen's tape measurement and height sync to your private rows; a removed scan leaves nothing behind", sql("select value::float || unit from body_metrics where kind = 'waist'") + " " + sql("select height_cm from profile_private") + " " + sql("select coalesce(settings->>'body_fit', '') || '/' || coalesce(settings->>'bodyscan', 'none') from profile_private"));
 
   // Groups
   await see(k, "Start one, or join with a code");
@@ -972,6 +1131,10 @@ try {
     check(asked.context.plan.sessions.length === 5 && asked.context.recent.length > 0 && !asked.context.library && asked.context.me.units, "a question sends Coach the plan and recent sessions, and no exercise library when it is not needed");
     const ctxTxt = JSON.stringify(asked.context);
     check(!/sleep|readiness|resting|oura/i.test(ctxTxt), "nothing from Oura reaches Coach, not even the sleep reason behind an easy week", (ctxTxt.match(/.{0,60}(sleep|readiness|resting|recovery|oura).{0,60}/i) || [""])[0]);
+    { // The Body screen's numbers stay on the phone and in your private rows: Coach gets none of them.
+      const mine = await state(k);
+      check(mine.me.settings.body_fit === true && mine.body.some((x) => x.kind === "waist") && mine.me.height_cm > 0 && !/body_fit|bodyscan|waist|height|shoulders|hips/i.test(ctxTxt), "nothing from the Body screen reaches Coach: no measurements, no height, no scan", (ctxTxt.match(/.{0,60}(body_fit|bodyscan|waist|height|shoulders|hips).{0,60}/i) || [""])[0]);
+    }
     check((await k.locator(".aska b").first().innerText()) === "Keep going." && /19 questions left/.test(await k.locator(".top").innerText()), "the answer shows with its formatting and the questions left today");
     await k.fill("#askbox", "My shoulder is sore. Rework Upper 2."); await act(k, "askSend"); await see(k, "Proposed change");
     check(Object.keys(asked.context.library || {}).length > 5 && !JSON.stringify(asked.context.library).includes("Not_A_Real"), "a request to change the plan also sends the lifts that fit your gear");

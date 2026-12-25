@@ -405,11 +405,13 @@ html[data-duo] .tp-sheet .tp-sx{max-height:calc(100dvh - 250px)}
 .bctl.tl{top:10px;left:10px;max-width:calc(100% - 20px)}
 .bctl.bl{bottom:10px;left:10px}
 .bctl.br{bottom:10px;right:10px}
-.bctl button{background:none;border:0;color:rgba(255,255,255,.76);font:600 13px var(--tp-font);padding:0 11px;min-height:38px;border-radius:10px;cursor:pointer;white-space:nowrap}
+.bctl button{background:none;border:0;color:rgba(255,255,255,.76);font:600 13px var(--tp-font);padding:0 10px;min-height:44px;border-radius:10px;cursor:pointer;white-space:nowrap}
 .bctl button.on{background:#fff;color:#0a0e17}
-.bctl button.ic{width:40px;padding:0;display:flex;align-items:center;justify-content:center}
+.bctl button.ic{width:44px;padding:0;display:flex;align-items:center;justify-content:center}
+.bctl.tl{overflow-x:auto;scrollbar-width:none}
+.tp-wrap.paned .bctl.tl button{padding:0 7px;font-size:12.5px}
 .bctl button.ic svg{width:19px;height:19px}
-.bhint{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);z-index:1;font-size:12.5px;color:rgba(255,255,255,.72);background:rgba(10,14,23,.5);padding:6px 12px;border-radius:99px;white-space:nowrap;pointer-events:none}
+.bhint{position:absolute;left:50%;bottom:68px;transform:translateX(-50%);z-index:1;font-size:12.5px;color:rgba(255,255,255,.72);background:rgba(10,14,23,.5);padding:6px 12px;border-radius:99px;white-space:nowrap;pointer-events:none}
 .bmsg{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;color:rgba(255,255,255,.8);font-size:14.5px}
 .bmsg b{color:#fff}
 .bspin{width:26px;height:26px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:#fff;animation:bspin .9s linear infinite}
@@ -425,7 +427,7 @@ html.bodybig,html.bodybig body{overflow:hidden}
 .bdot{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.14)}
 .btag{font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:99px;white-space:nowrap;color:var(--tp-ink);background:color-mix(in srgb,var(--c) 26%,transparent);border:1px solid color-mix(in srgb,var(--c) 60%,transparent)}
 .blegend{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.blg{display:inline-flex;align-items:center;gap:7px;background:var(--tp-card);border:1px solid var(--tp-line);color:var(--tp-ink);border-radius:99px;font:600 13px var(--tp-font);padding:0 12px;min-height:38px;cursor:pointer}
+.blg{display:inline-flex;align-items:center;gap:7px;background:var(--tp-card);border:1px solid var(--tp-line);color:var(--tp-ink);border-radius:99px;font:600 13px var(--tp-font);padding:0 13px;min-height:44px;cursor:pointer}
 .blg b{font-variant-numeric:tabular-nums;opacity:.75}
 .blg.on{background:var(--tp-btn);border-color:var(--tp-btn);color:var(--tp-btn-ink)}
 .bhead p{margin:0;font-size:14.5px;line-height:1.55}
@@ -469,3 +471,15 @@ html.bodybig,html.bodybig body{overflow:hidden}
 /* two panes: the model stays put on the left while you read on the right */
 .tp-wrap.paned .pane .bstage{height:calc(100dvh - 210px);max-height:820px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px)}
 @media (max-height:440px){ .bstage{height:78vh;min-height:230px} }
+/* photo scan */
+.scanfile{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.scanbusy{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:34px 10px}
+.scantips{font-size:14px} .scantips ul{margin:8px 0 0;padding-left:18px} .scantips li{margin-bottom:5px}
+.scanerr{background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
+.scanlock{display:flex;align-items:center;gap:7px;margin-top:12px} .scanlock svg{width:15px;height:15px;flex:none}
+.scanbox{position:relative;width:100%;max-height:62vh;margin:0 auto 12px;border-radius:16px;overflow:hidden;background:#0a0e17;touch-action:none;-webkit-user-select:none;user-select:none}
+.scanbox img{display:block;width:100%;height:100%;object-fit:fill;pointer-events:none}
+.scanbox svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.scanbox .grab{fill:transparent;cursor:grab}
+.scanbox .ext{stroke:#fff;stroke-width:2;stroke-dasharray:8 7;opacity:.85;vector-effect:non-scaling-stroke}
+#scanrows .kv span{display:inline-flex;align-items:center;gap:8px}
