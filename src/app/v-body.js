@@ -119,6 +119,7 @@ function onPick(g) {
 function mount() {
   const stage = document.getElementById("bodystage");
   if (!stage) return;
+  if (B.state === "none") return;   // drawing failed: stay with the message until Try again (bodyRetry)
   if (!supported()) { if (B.state !== "none") { B.state = "none"; render(); } return; }
   if (!B.atlas) {
     if (B.state !== "loading" && B.state !== "error") {
@@ -132,7 +133,7 @@ function mount() {
   stage.insertBefore(B.canvas, stage.firstChild);
   if (!B.view) {
     try { B.view = new BodyView(B.canvas, B.atlas, { onPick, onMove: hideHint }); }
-    catch (e) { B.state = "none"; B.view = null; render(); return; }
+    catch (e) { B.state = "none"; B.view = null; B.canvas = null; render(); return; }
     B.view.still = still(); B.fitKey = null;
     if (!B.view.still) { B.view.cam.yaw = 0.9; B.view.glide({ yaw: -0.42 }, 900); }
   }
@@ -161,7 +162,7 @@ function stage() {
   let over = "";
   if (B.state === "loading" || B.state === "idle") over = `<div class="bmsg"><span class="bspin"></span>Loading the model</div>`;
   else if (B.state === "error") over = `<div class="bmsg"><b>The model did not load.</b><span>${esc(B.error)}</span><button class="tp-btn" data-act="bodyRetry">Try again</button></div>`;
-  else if (B.state === "none") over = `<div class="bmsg"><b>This browser cannot draw the 3D model.</b><span>Everything below still works.</span></div>`;
+  else if (B.state === "none") over = `<div class="bmsg"><b>This browser cannot draw the 3D model.</b><span>Everything below still works.</span>${supported() ? `<button class="tp-btn" data-act="bodyRetry">Try again</button>` : ""}</div>`;
   return `<div class="bstage${B.big ? " big" : ""}" id="bodystage" data-underpill>
     <div class="bctl tl" role="group" aria-label="What to show">${layers.map(([k, l]) => `<button type="button" class="${B.layer === k ? "on" : ""}" data-act="bodyLayer" data-v="${k}" aria-pressed="${B.layer === k}">${l}</button>`).join("")}</div>
     <div class="bctl br"><button type="button" class="ic" data-act="bodyTurn" aria-label="Turn to the other side">${icon("turn")}</button><button type="button" class="ic" data-act="bodyBig" aria-label="${B.big ? "Back to the page" : "Fill the screen"}">${icon(B.big ? "close" : "expand")}</button></div>
@@ -314,7 +315,7 @@ VIEWS.body = () => {
 
 ACT.goBody = () => go("body");
 ACT.bodyBack = () => { B.sel = null; go("progress"); };
-ACT.bodyRetry = () => { B.state = "idle"; render(); };
+ACT.bodyRetry = () => { B.state = B.atlas ? "ready" : "idle"; render(); };   // with the model file already here there is nothing to load again
 ACT.bodyLayer = (d) => { if (B.layer === d.v) return; B.layer = d.v; B.sel = null; B.filter = null; render(); if (B.view) B.view.reset(); };
 ACT.bodyLens = (d) => { if (B.lens === d.v) return; B.lens = d.v; B.filter = null; render(); };
 ACT.bodyFilter = (d) => { B.filter = B.filter === d.v ? null : d.v; render(); };
@@ -363,12 +364,14 @@ ACT.bodyMeasureSave = () => {
   const w = numVal("bmw");
   if (w != null && (w < 30 || w > 700)) return toast("Check the weight");
   const put = (kind, value, un) => { const same = S.body.find((x) => x.kind === kind && x.measured_on === ymd()); const r = Object.assign(same || { kind, measured_on: ymd() }, { value, unit: un }); if (!same) S.body.push(r); touch(r); };
-  const m = measures();
+  // Check every field before saving any, so a bad one never leaves half the form saved.
+  const m = measures(), tape = [];
   for (const [k, label] of TAPE) {
     const v = numVal("bm_" + k); if (v == null) continue;
     if (v < (u === "in" ? 4 : 10) || v > (u === "in" ? 100 : 250)) return toast(`Check ${label.toLowerCase()}`);
-    if (m.tape[k] == null || Math.abs(fromCm(m.tape[k]) - v) > 0.05) put(k, Math.round(v * 100) / 100, u);
+    tape.push([k, v]);
   }
+  for (const [k, v] of tape) if (m.tape[k] == null || Math.abs(fromCm(m.tape[k]) - v) > 0.05) put(k, Math.round(v * 100) / 100, u);
   if (cm != null && Math.abs((me.height_cm || 0) - cm) > 0.05) { me.height_cm = Math.round(cm * 10) / 10; touchMe(); }
   if (w != null) put("weight", w, me.units);
   closeSheet(); B.layer = "shape"; render(); toast("Saved");

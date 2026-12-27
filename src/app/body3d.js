@@ -157,8 +157,14 @@ function program(gl, vs, fs) {
   return { p, u };
 }
 
+// Asked once and remembered. Each ask makes a WebGL context; browsers keep about 16 and then drop the oldest,
+// which would be the model's own. The probe's context is handed back straight away.
+let webgl2 = null;
 export function supported() {
-  try { const c = document.createElement("canvas"); return !!c.getContext("webgl2"); } catch (e) { return false; }
+  if (webgl2 !== null) return webgl2;
+  try { const gl = document.createElement("canvas").getContext("webgl2"); webgl2 = !!gl; const x = gl && gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); }
+  catch (e) { webgl2 = false; }
+  return webgl2;
 }
 
 export class BodyView {
