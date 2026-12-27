@@ -392,7 +392,9 @@ html[data-duo]:not([data-duowide]) .tp-wrap > .top .who b{overflow:hidden;text-o
 html[data-duo]:not([data-duowide]) .tp-wrap > .top > :not(.who){flex:none}
 /* Open sideways: the header's buttons sit in a column pinned under the clock; the page stops short of it all the way down. */
 html[data-duowide] .tp-wrap{padding-right:calc(var(--duo-strip) + 8px)}
-html[data-duo] .duorail{position:fixed;top:116px;right:0;width:var(--duo-strip);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:40}
+/* The pill grows when music or a timer is playing (it reached 191 on Kevin's phone, Dec 27, and hid Finish), so the
+   column starts below the tallest pill, the same 245 the folded layout keeps clear. */
+html[data-duo] .duorail{position:fixed;top:248px;right:0;width:var(--duo-strip);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:40}
 html[data-duo] .duorail .coachbtn{width:44px;padding:0;gap:0;justify-content:center;font-size:0}
 html[data-duo] .duorail .tp-btn{max-width:76px;padding:6px 8px;font-size:13px;line-height:1.15;white-space:normal;text-align:center}
 html[data-duo] .updbar{width:calc(100% - 28px - var(--duo-strip));left:calc(50% - var(--duo-strip) / 2)}

@@ -14,6 +14,7 @@ try {
   await act(p, "start"); await p.locator("#lift2").waitFor();
   const order = () => p.evaluate(() => [...document.querySelectorAll(".tp-wrap .lift")].map((x) => x.id).join(","));
   const before = await order();
+  const snapSide = async () => { if (process.env.FOLD_SHOT) { await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(150); await p.screenshot({ path: process.env.FOLD_SHOT }); } };
   const fold = async (size) => { await p.setViewportSize(size); await p.waitForTimeout(450); };
   const paned = () => p.evaluate(() => !!document.querySelector(".tp-wrap .panes"));
 
@@ -24,6 +25,18 @@ try {
   await p.setViewportSize(OPEN); await p.waitForTimeout(450);
   const finOpen = await p.locator('[data-act="finishAsk"]').boundingBox();
   ck(await p.evaluate(() => !document.querySelector(".duorail") && !!document.querySelector('.top [data-act="finishAsk"]')), "open, Finish is back in the header", JSON.stringify(finOpen));
+  // Open sideways: Finish sits in the column at the right edge, below the tallest clock pill (it grows when music plays).
+  await p.setViewportSize(SIDE); await p.waitForTimeout(1100);
+  // Chromium has no right-hand status strip, so stand in for what iOS reports there (an 84-point right inset).
+  await p.evaluate(() => { const d = document.documentElement; window._duo = window.duoCheck; window.duoCheck = () => { d.setAttribute("data-duo", ""); d.style.setProperty("--duo-strip", "84px"); return true; }; window.duoCheck(); dispatchEvent(new Event("duochange")); });
+  await p.waitForTimeout(200);
+  const finSide = await p.locator('.duorail [data-act="finishAsk"]').boundingBox().catch(() => null);
+  ck(!!finSide && finSide.y >= 245 && finSide.x >= SIDE.width - 84 && finSide.y + finSide.height < SIDE.height - 20, "open sideways, Finish sits in the right-hand column, clear below the clock pill", JSON.stringify(finSide));
+  await p.evaluate(() => scrollTo(0, 600)); await p.waitForTimeout(200);
+  const finScrolled = await p.locator('.duorail [data-act="finishAsk"]').boundingBox().catch(() => null);
+  ck(!!finScrolled && Math.abs(finScrolled.y - finSide.y) < 1, "and stays put when the page scrolls", JSON.stringify(finScrolled));
+  await snapSide();
+  await p.evaluate(() => { scrollTo(0, 0); window.duoCheck = window._duo; window.duoCheck(); dispatchEvent(new Event("duochange")); });
   await p.setViewportSize(CLOSED); await p.waitForTimeout(450);
   // Typing a weight when the phone opens: nothing moves under the keyboard.
   const w = p.locator('#lift2 input[data-f="weight"]').first();
