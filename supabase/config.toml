@@ -13,3 +13,6 @@ verify_jwt = false
 
 [functions.coach]
 verify_jwt = false
+
+[functions.almanac]
+verify_jwt = false

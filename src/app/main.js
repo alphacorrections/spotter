@@ -15,6 +15,7 @@ import "./v-saved.js";
 import "./v-settings.js";
 import "./v-notify.js";
 import "./v-wear.js";
+import "./v-almanac.js";
 import "./v-calendar.js";
 import "./v-eat.js";
 import "./v-ask.js";

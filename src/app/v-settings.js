@@ -34,6 +34,7 @@ VIEWS.prefs = (params) => {
     r({ tile: icon("close"), title: "No-go list", sub: me.no_go.length ? `${me.no_go.length} lift${me.no_go.length === 1 ? "" : "s"} kept out of your plans` : "Lifts to keep out of your training", act: "setPage", data: { p: "nogo" } }) + `</div>`;
   h += sect("Connections") + `<div class="glass">` +
     r({ tile: icon("moon"), title: "Wearables", sub: "Link Oura for sleep and recovery", act: "goWear" }) +
+    r({ tile: icon("doc"), title: "Almanac", sub: "Show your workouts and sleep in your planner", act: "goAlmanac" }) +
     r({ tile: icon("bell"), title: "Notifications", sub: "Off until you turn them on. You pick what and when", act: "goNotify" }) + `</div>`;
   h += sect("App") + `<div class="glass">` +
     r({ tile: icon("palette"), title: "Look", sub: "Dark or light, and color", act: "setPage", data: { p: "look" } }) +

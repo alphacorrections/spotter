@@ -45,6 +45,10 @@ Open copies of the app check `version.json` when they come to the front and ever
 - **Email:** sign-in codes need custom SMTP (Authentication > Emails > SMTP Settings), then `{{ .Token }}` added to the Magic Link template so the email carries the code (8 digits on this project). Supabase's built-in mailer only reaches the project's own team.
 - **Advisor warnings:** five "security definer function" warnings are expected. Those functions are how groups are created, joined and checked without exposing the tables.
 
+## The Almanac link
+
+Settings, Almanac makes a code. Almanac (the planner app) sends it to the `almanac` function and gets finished workouts and Oura nights back, read-only. Only a fingerprint of the code is stored, one per person. Oura's API terms don't allow its data to go to an AI model, so whatever reads `nights` must keep them away from one; Almanac does.
+
 ## Checking it
 
 ```
