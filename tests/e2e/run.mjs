@@ -371,6 +371,14 @@ try {
     await act(k, "bodyScanClear");
     s = await state(k);
     check(!s.me.settings.bodyscan && Math.abs((await k.evaluate(() => window.__bodyScales())).waist[0] - 1.192) < 0.02, "the scan can be removed, and the tape takes over again");
+    // A bad number in the measurements sheet saves nothing: not even the good fields before it.
+    await act(k, "bodyMeasure"); await k.fill("#bm_chest", "44"); await k.fill("#bm_waist", "999"); await act(k, "bodyMeasureSave");
+    await k.locator(".toast").filter({ hasText: "Check waist" }).waitFor();
+    s = await state(k);
+    check(!s.body.some((x) => x.kind === "chest") && s.body.find((x) => x.kind === "waist").value === 38 && (await k.locator("#sheet #bm_waist").count()) === 1, "a waist of 999 is refused and nothing is saved, not the chest typed above it either");
+    await k.fill("#bm_waist", "39"); await act(k, "bodyMeasureSave"); await k.locator("#sheet").waitFor({ state: "detached" });
+    s = await state(k);
+    check(s.body.find((x) => x.kind === "chest")?.value === 44 && s.body.filter((x) => x.kind === "waist").length === 1 && s.body.find((x) => x.kind === "waist").value === 39, "with the waist corrected, both are saved", JSON.stringify(s.body.filter((x) => x.kind !== "weight")));
     // Fill the screen and back.
     await act(k, "bodyBig"); await k.waitForTimeout(250);
     const big = await k.evaluate(() => { const r = document.getElementById("bodystage").getBoundingClientRect(); return { on: document.documentElement.classList.contains("bodybig"), h: Math.round(r.height), vh: innerHeight, w: Math.round(r.width), vw: innerWidth }; });
@@ -397,13 +405,32 @@ try {
       check(g.errors.length === 0, "with no page errors", g.errors.join(" | "));
       await g.close();
     }
+    // The 3D check is made once, not on every redraw: browsers keep about 16 WebGL contexts and drop the oldest, the model's.
+    {
+      const g = await k.context().newPage(); g.errors = []; g.on("pageerror", (e) => g.errors.push(e.message));
+      await g.addInitScript(() => { window.__gl2 = 0; window.__failGl = false; const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { if (kind === "webgl2") { window.__gl2++; if (window.__failGl && this.className === "bcanvas") return null; } return real.call(this, kind, ...rest); }; });
+      await g.goto(APP + "#body"); await ready(g);
+      await g.evaluate(() => { for (let i = 0; i < 40; i++) document.querySelector(`[data-act="bodyLens"][data-v="${i % 2 ? "progress" : "recovery"}"]`).click(); });
+      await g.waitForTimeout(400);
+      const gl = await g.evaluate(() => ({ asked: window.__gl2, lost: window.__body.view.gl.isContextLost() }));
+      check(gl.asked <= 2 && !gl.lost, "40 fast taps on the Body screen ask for no more WebGL contexts, and the model is still drawn", JSON.stringify(gl));
+      // If the model's own canvas cannot get a context, the screen says so once and stops trying.
+      await g.evaluate(() => { location.hash = "#progress"; }); await g.getByText("Lifts").first().waitFor();
+      await g.evaluate(() => { window.__failGl = true; window.__gl2 = 0; location.hash = "#body"; });
+      await g.getByText("This browser cannot draw the 3D model.").waitFor({ timeout: 15000 }); await g.waitForTimeout(500);
+      const tries = await g.evaluate(() => window.__gl2);
+      check(tries <= 2 && g.errors.length === 0 && (await g.locator('.blist [data-act="bodyPick"]').count()) === 21, "if the model cannot get a 3D context the screen says so once, with no retry loop and no page error", tries + " " + g.errors.join(" | "));
+      await g.evaluate(() => { window.__failGl = false; }); await g.locator('.bmsg [data-act="bodyRetry"]').click(); await ready(g);
+      check((await g.locator(".bmsg").count()) === 0 && !(await g.evaluate(() => window.__body.view.gl.isContextLost())), "Try again draws it once a context is available");
+      await g.close();
+    }
     // A browser with no 3D support still gets every list and card.
     {
       const g = await k.context().newPage(); g.errors = []; g.on("pageerror", (e) => g.errors.push(e.message));
       await g.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return /webgl/.test(kind) ? null : real.call(this, kind, ...rest); }; });
       await g.goto(APP + "#body"); await g.getByText("This browser cannot draw the 3D model.").waitFor({ timeout: 15000 });
       await g.locator('[data-act="bodyPick"][data-k="quads"]').click();
-      check(/Quads/.test(await g.locator("#bodysel").innerText()) && g.errors.length === 0, "a browser that cannot draw 3D still gets the lists and cards", g.errors.join(" | "));
+      check(/Quads/.test(await g.locator("#bodysel").innerText()) && g.errors.length === 0 && (await g.locator('.bmsg [data-act="bodyRetry"]').count()) === 0, "a browser that cannot draw 3D still gets the lists and cards, with no pointless Try again", g.errors.join(" | "));
       await g.close();
     }
   }
@@ -663,8 +690,8 @@ try {
   check(n("select count(*) from activities") === 8 && n("select count(*) from efforts") === localEfforts && localEfforts === 94, "all eight sessions and all 94 sets and efforts reached the database", sql("select (select count(*) from activities) || ' / ' || (select count(*) from efforts)") + " local " + localEfforts);
   check(n("select count(*) from session_checkins") === 2 && n("select count(*) from blocks") === 1 && n("select count(*) from block_changes") === 1 && n("select count(*) from programs") === 1, "check-ins, the block, the swap record and the saved plan synced");
   check(sql("select no_go->0->>'exercise_id' from profile_private") === "Barbell_Hip_Thrust" && sql("select settings->>'focus' from profile_private") === "hypertrophy", "profile, no-go list and settings synced");
-  check(n("select count(*) from exercises where source = 'user'") === 1 && n("select count(*) from nutrition_targets") === 1 && n("select count(*) from body_metrics") === 2 && n("select count(*) from daily_health") === 1 && n("select count(*) from saved_links where tried_on is not null") === 1, "custom lift, eating target, weight, waist, sleep and the saved link synced");
-  check(sql("select value::float || unit from body_metrics where kind = 'waist'") === "38in" && Math.abs(+sql("select height_cm from profile_private") - 180.3) < 0.2 && sql("select coalesce(settings->>'body_fit', '') || '/' || coalesce(settings->>'bodyscan', 'none') from profile_private") === "true/none",
+  check(n("select count(*) from exercises where source = 'user'") === 1 && n("select count(*) from nutrition_targets") === 1 && n("select count(*) from body_metrics") === 3 && n("select count(*) from daily_health") === 1 && n("select count(*) from saved_links where tried_on is not null") === 1, "custom lift, eating target, weight, waist, chest, sleep and the saved link synced");
+  check(sql("select value::float || unit from body_metrics where kind = 'waist'") === "39in" && Math.abs(+sql("select height_cm from profile_private") - 180.3) < 0.2 && sql("select coalesce(settings->>'body_fit', '') || '/' || coalesce(settings->>'bodyscan', 'none') from profile_private") === "true/none",
     "the Body screen's tape measurement and height sync to your private rows; a removed scan leaves nothing behind", sql("select value::float || unit from body_metrics where kind = 'waist'") + " " + sql("select height_cm from profile_private") + " " + sql("select coalesce(settings->>'body_fit', '') || '/' || coalesce(settings->>'bodyscan', 'none') from profile_private"));
 
   // Groups
