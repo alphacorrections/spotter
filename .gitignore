@@ -4,3 +4,4 @@ spotter-backup-*.json
 .DS_Store
 __pycache__/
 *.pyc
+deno.lock

@@ -52,7 +52,7 @@ try {
     await signIn(p, email); await p.waitForFunction(() => JSON.parse(localStorage.getItem("spotter.v1")).sync.at > 0, null, { timeout: 15000 });
   }
   const K = idOf("kevin@example.test"), J = idOf("jake@example.test");
-  fn = spawn(DENO, ["run", "-A", "--no-check", "--node-modules-dir=none", path.join(ROOT, "supabase/functions/coach/index.ts")], { env: { ...process.env, DENO_SERVE_ADDRESS: "tcp:127.0.0.1:54341", SUPABASE_URL: "http://127.0.0.1:54321", SUPABASE_ANON_KEY: "x", SUPABASE_DB_URL: "postgres://postgres@127.0.0.1:54329/postgres", ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: "http://127.0.0.1:54342", SPOTTER_OWNER_ID: K, SPOTTER_DAILY_CAP: "8", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" } });
+  fn = spawn(DENO, ["run", "-A", "--no-check", "--node-modules-dir=none", "--no-lock", path.join(ROOT, "supabase/functions/coach/index.ts")], { env: { ...process.env, DENO_SERVE_ADDRESS: "tcp:127.0.0.1:54341", SUPABASE_URL: "http://127.0.0.1:54321", SUPABASE_ANON_KEY: "x", SUPABASE_DB_URL: "postgres://postgres@127.0.0.1:54329/postgres", ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: "http://127.0.0.1:54342", SPOTTER_OWNER_ID: K, SPOTTER_DAILY_CAP: "8", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" } });
   fn.stderr.on("data", (d) => (log += d)); fn.stdout.on("data", (d) => (log += d));
   for (let i = 0; i < 150; i++) { if (await fetch("http://127.0.0.1:54341", { method: "OPTIONS" }).then((r) => r.ok).catch(() => false)) break; await new Promise((r) => setTimeout(r, 400)); }
   // Open the lift list from inside a session, starting one if none is open.
