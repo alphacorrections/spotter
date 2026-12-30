@@ -67,42 +67,57 @@ function options(T, m) {
   if (m === "body") return Object.keys(BODY).filter((k) => bodySeries(T, k).pts.filter((p) => p.v).length >= 2);
   return ["all", ...GROUPS.map((g) => g.key).filter((k) => T.groups[k].all.length), ...[...T.lifts.values()].filter((L) => L.real.length >= 2).sort((a, b) => b.last - a.last || b.real.length - a.real.length).map((L) => "x:" + L.id)];
 }
-/** What is on the graph for this measure: up to three, each keeping its own colour while others come and go. */
+/** What is on the graph for this measure: as many as you like, each keeping its own colour while others come and go. */
 function picks(T) {
   const ok = options(T, V.metric), cur = V.sel[V.metric].filter((s) => ok.includes(s.k));
   if (!cur.length && ok.length) cur.push({ k: ok[0], c: 1 });
   return (V.sel[V.metric] = cur);
 }
-const free = (cur) => [1, 2, 3].find((c) => !cur.some((s) => s.c === c));
+const free = (cur) => { for (let c = 1; ; c++) if (!cur.some((s) => s.c === c)) return c; };
+/** Ten colours. Past ten they come round again, dashed. */
+const hue = (c) => `c${((c - 1) % 10) + 1}${c > 10 ? " dash" : ""}`;
+const MANY = 4;   // from here on, lines are named at their ends and a tap picks one out
+const SEL_KEY = "spotter.trends";
+try { const o = JSON.parse(localStorage.getItem(SEL_KEY) || "null"); for (const m in V.sel) if (o && Array.isArray(o[m])) V.sel[m] = o[m].filter((s) => s && typeof s.k === "string" && s.c > 0); } catch (e) { /* the picks are a convenience */ }
+const keepSel = () => { try { localStorage.setItem(SEL_KEY, JSON.stringify(V.sel)); } catch (e) { /* as above */ } };
 const num = (v, u) => (u === "%" ? (v > 0.05 ? "+" : v < -0.05 ? "−" : "") + Math.abs(v).toFixed(1).replace(/\.0$/, "") + "%" : u === "a day" ? Math.round(v).toLocaleString() : u === "hours" ? `${Math.floor(v)}h ${String(Math.round((v % 1) * 60)).padStart(2, "0")}m` : String(Math.abs(v) < 100 ? Math.round(v * 10) / 10 : Math.round(v)));
 const units = (u) => (u === "%" || u === "hours" ? "" : " " + u);
 
 // ---------------------------------------------------------------- the graph
-const W = 340, H = 186, PL = 38, PR = 10, PT = 12, PB = 22, UH = 58;
+const W = 340, PL = 38, PT = 12, PB = 22, UH = 58;
 function ticks(lo, hi) {
   const span = hi - lo || 1, raw = span / 3, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((s) => s * mag).find((s) => s >= raw), out = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v * 100) / 100);
   return out;
 }
 function chart(T, lines, from) {
+  const many = lines.length >= MANY, named = many && lines.length <= 12, H = many ? 270 : 186, PR = named ? 92 : 10, sel = V.sel[V.metric], foc = lines.length > 1 && sel.some((s) => s.k === V.focus) ? V.focus : null;
   const all = lines.flatMap((l) => l.pts), t0 = Math.max(from, Math.min(...all.map((p) => p.t))), t1 = T.now, ys = all.map((p) => p.v), bars = V.metric === "sets" && lines.length === 1, isPct = lines[0].unit === "%";
   let lo = Math.min(...ys), hi = Math.max(...ys); if (isPct) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); } if (V.metric === "sets" || lines[0].unit === "min a week") lo = 0;
   const pad = (hi - lo || Math.abs(hi) * 0.1 || 1) * 0.1; if (lo !== 0) lo -= pad; hi += pad;
   const X = (t) => PL + ((t - t0) / (t1 - t0 || 1)) * (W - PL - PR), Y = (v) => PT + (1 - (v - lo) / (hi - lo || 1)) * (H - PT - PB);
   const clip = (t) => Math.max(PL, Math.min(W - PR, X(t)));
-  const under = V.under !== "none" && !(V.metric === "sets") && V.metric !== "body" ? strip(T, V.sel[V.metric][0].k, t0) : null, HH = H + (under ? UH + 18 : 0);
+  const under = V.under !== "none" && !(V.metric === "sets") && V.metric !== "body" ? strip(T, foc || (many ? "all" : sel[0].k), t0) : null, HH = H + (under ? UH + 18 : 0);
   const bands = easyWeeks().map((w) => [Date.parse(w.from + "T00:00"), Date.parse(w.to + "T23:59")]).filter(([, b]) => b > t0).map(([a, b]) => `<rect class="tr-easy" x="${clip(a).toFixed(1)}" y="${PT}" width="${Math.max(2, clip(b) - clip(a)).toFixed(1)}" height="${H - PT - PB}"></rect>`).join("");
   const marks = Object.values(log()).map((x) => Date.parse(x.at + "T12:00")).filter((t) => t > t0 && t < t1).map((t) => `<line class="tr-mark" x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="${PT}" y2="${H - PB}"></line>`).join("");
   const bw = Math.max(3, Math.min(20, (W - PL - PR) / Math.max(1, lines[0].pts.length) - 2));
-  const body = bars ? lines[0].pts.filter((p) => X(p.t) - PL > 2).map((p) => `<rect class="tr-bar c${V.sel.sets[0].c}" x="${barX(X(p.t), bw)}" y="${Y(p.v).toFixed(1)}" width="${barW(X(p.t), bw)}" height="${Math.max(0, Y(0) - Y(p.v)).toFixed(1)}" rx="2"></rect>`).join("")
-    : lines.map((l, i) => { const c = V.sel[V.metric][i].c, last = l.pts[l.pts.length - 1]; return `<path class="tr-line c${c}" d="${l.pts.map((p, j) => `${j && (p.seg ?? 0) === (l.pts[j - 1].seg ?? 0) ? "L" : "M"}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`).join("")}"></path>` + (l.pts.length <= 16 && lines.length === 1 ? l.pts.map((p) => `<circle class="tr-dot c${c}" cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2.6"></circle>`).join("") : "") + (last ? `<circle class="tr-dot c${c}" cx="${X(last.t).toFixed(1)}" cy="${Y(last.v).toFixed(1)}" r="4"></circle>` : ""); }).join("");
-  V.shown = { t0, t1, lines, X, Y, HH, under };
-  const u = under ? `<g transform="translate(0 ${H + 14})"><text class="tr-ut" x="${PL}" y="-3">${esc(under.label)}</text>${under.pts.map((p) => { const h = (p.v / under.max) * (UH - 14), w = bwOf(t0, t1); return p.v && X(p.t) - PL > 2 ? `<rect class="tr-under" x="${barX(X(p.t), w)}" y="${(UH - 6 - h).toFixed(1)}" width="${barW(X(p.t), w)}" height="${h.toFixed(1)}" rx="2"></rect>` : ""; }).join("")}<line class="tr-base" x1="${PL}" x2="${W - PR}" y1="${UH - 6}" y2="${UH - 6}"></line><text x="${PL - 6}" y="16" text-anchor="end">${num(under.max, under.unit === "a day" ? "a day" : "")}</text></g>` : "";
+  const body = bars ? lines[0].pts.filter((p) => X(p.t) - PL > 2).map((p) => `<rect class="tr-bar ${hue(V.sel.sets[0].c)}" x="${barX(X(p.t), bw)}" y="${Y(p.v).toFixed(1)}" width="${barW(X(p.t), bw)}" height="${Math.max(0, Y(0) - Y(p.v)).toFixed(1)}" rx="2"></rect>`).join("")
+    : lines.map((l, i) => ({ l, i })).sort((a, b) => (sel[a.i].k === foc) - (sel[b.i].k === foc)).map(({ l, i }) => { const c = hue(sel[i].c) + (foc ? (sel[i].k === foc ? " on" : " off") : ""), last = l.pts[l.pts.length - 1]; return `<path class="tr-line ${c}" d="${l.pts.map((p, j) => `${j && (p.seg ?? 0) === (l.pts[j - 1].seg ?? 0) ? "L" : "M"}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`).join("")}"></path>` + (l.pts.length <= 16 && lines.length === 1 ? l.pts.map((p) => `<circle class="tr-dot ${c}" cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2.6"></circle>`).join("") : "") + (last ? `<circle class="tr-dot ${c}" cx="${X(last.t).toFixed(1)}" cy="${Y(last.v).toFixed(1)}" r="${many ? 3 : 4}"></circle>` : ""); }).join("") + (named ? ends(lines, sel, foc, X, Y, H, PR) : "");
+  V.shown = { t0, t1, lines, X, Y, HH, under, PR };
+  const u = under ? `<g transform="translate(0 ${H + 14})"><text class="tr-ut" x="${PL}" y="-3">${esc(under.label)}</text>${under.pts.map((p) => { const h = (p.v / under.max) * (UH - 14), w = bwOf(t0, t1, PR); return p.v && X(p.t) - PL > 2 ? `<rect class="tr-under" x="${barX(X(p.t), w)}" y="${(UH - 6 - h).toFixed(1)}" width="${barW(X(p.t), w)}" height="${h.toFixed(1)}" rx="2"></rect>` : ""; }).join("")}<line class="tr-base" x1="${PL}" x2="${W - PR}" y1="${UH - 6}" y2="${UH - 6}"></line><text x="${PL - 6}" y="16" text-anchor="end">${num(under.max, under.unit === "a day" ? "a day" : "")}</text></g>` : "";
   return `<div class="chart trchart" id="trchart"><svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="${esc(lines.map((l) => l.label).join(", "))} over time"><g class="grid">${ticks(lo, hi).map((v) => `<line class="${isPct && v === 0 ? "zero" : ""}" x1="${PL}" x2="${W - PR}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"></line><text x="${PL - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${isPct ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) + "%" : v >= 10000 ? v / 1000 + "k" : v}</text>`).join("")}</g>${bands}${marks}${body}
     <text x="${PL}" y="${H - 5}">${esc(nice(new Date(t0).toISOString()))}</text><text x="${W - PR}" y="${H - 5}" text-anchor="end">Today</text>${u}<g id="trhair"></g></svg></div>`;
 }
 const barX = (x, w) => Math.max(PL, x - w).toFixed(1), barW = (x, w) => (x - Math.max(PL, x - w)).toFixed(1);
-const bwOf = (t0, t1) => Math.max(2, Math.min(18, (W - PL - PR) / Math.max(1, (t1 - t0) / WEEK) - 2));
+/** Each line's name beside its end, spread out so none overlap, with a thin lead back to the line. */
+function ends(lines, sel, foc, X, Y, H, PR) {
+  const GAP = 13.5, xs = lines.map((l, i) => { const p = l.pts[l.pts.length - 1]; return p ? { i, x: X(p.t), y: Y(p.v), at: Y(p.v) } : null; }).filter(Boolean).sort((a, b) => a.y - b.y);
+  for (let i = 0; i < xs.length; i++) xs[i].at = Math.max(xs[i].y, i ? xs[i - 1].at + GAP : PT + 2);
+  let low = H - PB - 2; for (let i = xs.length - 1; i >= 0; i--) { xs[i].at = Math.min(xs[i].at, low); low = xs[i].at - GAP; }
+  const x0 = W - PR;
+  return xs.map((e) => { const s = sel[e.i], n = lines[e.i].label, k = foc ? (s.k === foc ? " on" : " off") : ""; return `<path class="tr-lead ${hue(s.c)}${k}" d="M${(e.x + 4).toFixed(1)} ${e.y.toFixed(1)}L${x0 + 9} ${e.at.toFixed(1)}h3"></path><text class="tr-end${k}" data-act="trFocus" data-k="${esc(s.k)}" x="${x0 + 14}" y="${(e.at + 3.5).toFixed(1)}">${esc(n.length > 15 ? n.slice(0, 14).trim() + "…" : n)}</text>`; }).join("");
+}
+const bwOf = (t0, t1, PR) => Math.max(2, Math.min(18, (W - PL - PR) / Math.max(1, (t1 - t0) / WEEK) - 2));
 const UNDER = [["sets", "Sets a week"], ["cardio", "Cardio minutes"], ["steps", "Steps"], ["sleep", "Sleep"], ["none", "Nothing"]];
 function strip(T, k, t0) {
   let pts, lb, u = "";
@@ -114,19 +129,22 @@ function strip(T, k, t0) {
 /** The numbers under the graph: the latest, or wherever your finger is. */
 function readout(t) {
   const s = V.shown; if (!s) return "";
-  return `<div class="trread"><span class="small muted">${t == null ? "Now, and the change on this graph" : "Around " + esc(nice(new Date(t).toISOString()))}</span>` + s.lines.map((l, i) => {
-    const ps = l.pts, p = t == null ? ps[ps.length - 1] : ps.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a), ps[0]); if (!p) return "";
+  const many = s.lines.length >= MANY, sel = V.sel[V.metric], foc = sel.some((x) => x.k === V.focus) ? V.focus : null, last = (l) => (l.pts.length ? l.pts[l.pts.length - 1].v : -1e9);
+  const order = s.lines.map((l, i) => i); if (many) order.sort((a, b) => last(s.lines[b]) - last(s.lines[a]));
+  return `<div class="trread${many ? " many" : ""}"><span class="small muted">${t == null ? "Now, and the change on this graph" : "Around " + esc(nice(new Date(t).toISOString()))}</span>` + order.map((i) => {
+    const l = s.lines[i], ps = l.pts, p = t == null ? ps[ps.length - 1] : ps.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a), ps[0]); if (!p) return "";
     const run = ps.filter((q) => (q.seg ?? 0) === (p.seg ?? 0)), d = p.v - run[0].v, extra = l.unit === "%" ? "" : t == null && V.metric !== "sets" && run.length > 1 && run[0].v ? ` <em class="small muted">${num((d / run[0].v) * 100, "%")}</em>` : "";
     const top = p.top && p.top.weight && V.metric === "strength" ? ` <em class="small muted">${p.top.weight} × ${p.top.reps}</em>` : "";
-    return `<div class="trv"><i class="trkey c${V.sel[V.metric][i].c}"></i><span>${esc(l.label)}</span><b>${esc(num(p.v, l.unit))}${esc(units(l.unit))}${extra}${top}</b></div>`;
+    const inner = `<i class="trkey ${hue(sel[i].c)}"></i><span>${esc(l.label)}</span><b>${esc(num(p.v, l.unit))}${esc(units(l.unit))}${extra}${top}</b>`;
+    return s.lines.length > 1 ? `<button type="button" class="trv${foc ? (sel[i].k === foc ? " on" : " off") : ""}" data-act="trFocus" data-k="${esc(sel[i].k)}" aria-pressed="${sel[i].k === foc}">${inner}</button>` : `<div class="trv">${inner}</div>`;
   }).join("") + (s.under && t != null ? (() => { const p = s.under.pts.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a)); return `<div class="trv"><i class="trkey cu"></i><span>${esc(s.under.label.split(",")[0])}</span><b>${esc(num(p.v, s.under.unit))}</b></div>`; })() : "") + `</div>`;
 }
 function scrub(ev) {
   const el = ev.target.closest && ev.target.closest("#trchart"); if (!el || !V.shown || (ev.type === "pointermove" && ev.pointerType !== "mouse" && !ev.buttons && !ev.pressure)) return;
-  const r = el.querySelector("svg").getBoundingClientRect(), s = V.shown, x = ((ev.clientX - r.left) / r.width) * W, want = s.t0 + ((x - PL) / (W - PL - PR)) * (s.t1 - s.t0);
+  const r = el.querySelector("svg").getBoundingClientRect(), s = V.shown, x = ((ev.clientX - r.left) / r.width) * W, want = s.t0 + ((x - PL) / (W - PL - s.PR)) * (s.t1 - s.t0);
   const ts = s.lines.flatMap((l) => l.pts.map((p) => p.t)); if (!ts.length) return;
   const t = ts.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), ts[0]), hx = s.X(t).toFixed(1);
-  document.getElementById("trhair").innerHTML = `<line class="tr-hair" x1="${hx}" x2="${hx}" y1="${PT}" y2="${s.HH - 6}"></line>` + (V.metric === "sets" && s.lines.length === 1 ? "" : s.lines.map((l, i) => { const p = l.pts.find((q) => Math.abs(q.t - t) < DAY); return p ? `<circle class="tr-dot c${V.sel[V.metric][i].c}" cx="${s.X(p.t).toFixed(1)}" cy="${s.Y(p.v).toFixed(1)}" r="4.5"></circle>` : ""; }).join(""));
+  document.getElementById("trhair").innerHTML = `<line class="tr-hair" x1="${hx}" x2="${hx}" y1="${PT}" y2="${s.HH - 6}"></line>` + (V.metric === "sets" && s.lines.length === 1 ? "" : s.lines.map((l, i) => { if (s.lines.length > 3 && V.focus && V.sel[V.metric].some((x) => x.k === V.focus) && V.sel[V.metric][i].k !== V.focus) return ""; const p = l.pts.find((q) => Math.abs(q.t - t) < DAY); return p ? `<circle class="tr-dot ${hue(V.sel[V.metric][i].c)}" cx="${s.X(p.t).toFixed(1)}" cy="${s.Y(p.v).toFixed(1)}" r="4.5"></circle>` : ""; }).join(""));
   document.getElementById("trread").innerHTML = readout(t);
 }
 document.addEventListener("pointerdown", scrub); document.addEventListener("pointermove", scrub);
@@ -203,9 +221,9 @@ VIEWS.trends = () => {
   let raw = cur.map((s) => series(T, m, s.k, from, false)); const rel = raw.length > 1 && (new Set(raw.map((l) => l.unit)).size > 1 || (m !== "sets" && m !== "body"));
   if (rel) raw = cur.map((s) => series(T, m, s.k, from, true));
   const ok = raw.some((l) => l.pts.length >= 2) ? raw : null;
-  h += `<div class="glass pad trcard"><div class="chips">${cur.map((s) => `<button type="button" class="chip trsel" data-act="trDrop" data-k="${esc(s.k)}" ${cur.length === 1 ? "disabled" : `aria-label="Take ${esc(label(m, s.k))} off the graph"`}><i class="trkey c${s.c}"></i>${esc(label(m, s.k))}${cur.length > 1 ? " ×" : ""}</button>`).join("")}<button type="button" class="chip" data-act="trPick">${cur.length < 3 ? "+ Compare" : "Change"}</button></div>
+  h += `<div class="glass pad trcard"><div class="chips">${cur.length >= MANY ? `<button type="button" class="chip" data-act="trPick">${cur.length} on the graph · Change</button><button type="button" class="chip" data-act="trOne">Clear</button>` : cur.map((s) => `<button type="button" class="chip trsel" data-act="trDrop" data-k="${esc(s.k)}" ${cur.length === 1 ? "disabled" : `aria-label="Take ${esc(label(m, s.k))} off the graph"`}><i class="trkey ${hue(s.c)}"></i>${esc(label(m, s.k))}${cur.length > 1 ? " ×" : ""}</button>`).join("") + `<button type="button" class="chip" data-act="trPick">+ Compare</button>`}</div>
     ${ok ? chart(T, raw, from) + `<div id="trread">${readout(null)}</div>` : `<div class="empty">Not enough in this stretch to draw a line. Try a longer one.</div>`}
-    <p class="small muted">${esc(SAY[m])}${rel ? " Compared as change since the start, so different weights can share one graph." : ""}${ok && raw.some((l) => new Set(l.pts.map((p) => p.seg ?? 0)).size > 1) ? " A gap in the line means the weights jumped by a third or more: a different machine, or logged another way." : ""}${easyWeeks().length ? " Shaded: an easy week." : ""}</p>
+    <p class="small muted">${cur.length > 1 && ok ? "Tap a name to pick out its line. " : ""}${esc(SAY[m])}${rel ? " Compared as change since the start, so different weights can share one graph." : ""}${ok && raw.some((l) => new Set(l.pts.map((p) => p.seg ?? 0)).size > 1) ? " A gap in the line means the weights jumped by a third or more: a different machine, or logged another way." : ""}${easyWeeks().length ? " Shaded: an easy week." : ""}</p>
     ${m === "strength" || m === "endurance" ? `<label class="trunder"><span class="small muted">Show under it</span><select class="tp-input" data-chg="trUnder">${UNDER.filter(([k]) => k === "sets" || k === "none" || bodySeries(T, k).pts.some((p) => p.v)).map(([k, l]) => `<option value="${k}"${k === V.under ? " selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}</div>`;
 
   const fs = open(T);
@@ -222,23 +240,36 @@ ACT.trBack = () => go("progress");
 ACT.trRange = (d) => { V.range = +d.v; render(); };
 ACT.trMetric = (d) => { V.metric = d.v; render(); };
 CHG.trUnder = (v) => { V.under = v; render(); };
-ACT.trDrop = (d) => { const c = V.sel[V.metric]; if (c.length > 1) V.sel[V.metric] = c.filter((s) => s.k !== d.k); render(); };
-ACT.trGroup = (d) => { if (V.metric === "body") V.metric = "strength"; V.sel[V.metric] = [{ k: d.k, c: 1 }]; render(); scrollTo(0, 0); };
+ACT.trDrop = (d) => { const c = V.sel[V.metric]; if (c.length > 1) V.sel[V.metric] = c.filter((s) => s.k !== d.k); keepSel(); render(); };
+ACT.trGroup = (d) => { if (V.metric === "body") V.metric = "strength"; V.sel[V.metric] = [{ k: d.k, c: 1 }]; V.focus = null; keepSel(); render(); scrollTo(0, 0); };
+ACT.trFocus = (d) => { V.focus = V.focus === d.k ? null : d.k; render(); };
+ACT.trOne = () => { V.sel[V.metric] = []; V.focus = null; keepSel(); render(); };
+ACT.trAll = (d) => {
+  const ks = shownPicks().filter((k) => k !== "all" && k.startsWith("x:") === (d.g === "lifts")), c = V.sel[V.metric];
+  if (ks.every((k) => c.some((s) => s.k === k))) { V.sel[V.metric] = c.filter((s) => !ks.includes(s.k)); }
+  else { if (c.length === 1 && c[0].k === "all") c.length = 0; for (const k of ks) if (!c.some((s) => s.k === k)) c.push({ k, c: free(c) }); }
+  V.focus = null; render(); keepSel(); drawPick();
+};
 ACT.trPick = () => { V.q = ""; pickSheet(); };
 function pickSheet() {
-  sheet("What to graph", `<p class="small muted">Up to three at a time.</p>${V.metric === "body" ? "" : `<input class="tp-input mt" id="trq" placeholder="Find a lift" aria-label="Find a lift" autocomplete="off">`}<div id="trlist"></div><div class="acts"><button class="tp-btn" data-close>Done</button></div>`);
+  sheet("What to graph", `<p class="small muted">Pick as many as you like.</p>${V.metric === "body" ? "" : `<input class="tp-input mt" id="trq" placeholder="Find a lift" aria-label="Find a lift" autocomplete="off">`}<div id="trlist"></div><div class="acts"><button class="tp-btn" data-close>Done</button></div>`);
   const q = document.getElementById("trq"); if (q) q.addEventListener("input", () => { V.q = q.value; drawPick(); });
   drawPick();
 }
+function shownPicks() {
+  const T = make(S.health), m = V.metric, q = V.q.trim().toLowerCase(), all = options(T, m).filter((k) => !q || label(m, k).toLowerCase().includes(q));
+  return [...all.filter((k) => !k.startsWith("x:")), ...all.filter((k) => k.startsWith("x:")).slice(0, q ? 40 : 24)];
+}
 function drawPick() {
-  const T = make(S.health), m = V.metric, on = new Set(V.sel[m].map((s) => s.k)), all = options(T, m), q = V.q.trim().toLowerCase(), hit = (k) => !q || label(m, k).toLowerCase().includes(q);
-  const row = (k) => `<button type="button" class="chip${on.has(k) ? " on" : ""}" data-act="trTog" data-k="${esc(k)}" aria-pressed="${on.has(k)}">${esc(label(m, k))}</button>`, mus = all.filter((k) => !k.startsWith("x:") && hit(k)), ls = all.filter((k) => k.startsWith("x:") && hit(k));
-  document.getElementById("trlist").innerHTML = (mus.length ? `${m === "body" ? "" : `<div class="label mt">Muscles</div>`}<div class="chips mt">${mus.map(row).join("")}</div>` : "") + (ls.length ? `<div class="label mt">Lifts</div><div class="chips mt">${ls.slice(0, q ? 40 : 24).map(row).join("")}</div>` : "") + (!mus.length && !ls.length ? `<div class="empty">Nothing by that name with two sessions logged.</div>` : "");
+  const m = V.metric, on = new Set(V.sel[m].map((s) => s.k)), all = shownPicks(), mus = all.filter((k) => !k.startsWith("x:")), ls = all.filter((k) => k.startsWith("x:"));
+  const row = (k) => `<button type="button" class="chip${on.has(k) ? " on" : ""}" data-act="trTog" data-k="${esc(k)}" aria-pressed="${on.has(k)}">${esc(label(m, k))}</button>`;
+  const part = (t, g, ks) => { const rest = ks.filter((k) => k !== "all"); return ks.length ? `<div class="trpart mt"><span class="label">${t}</span>${rest.length > 1 ? `<button type="button" class="tp-btn tp-ghost tp-sm" data-act="trAll" data-g="${g}">${rest.every((k) => on.has(k)) ? "Clear these" : "Show all"}</button>` : ""}</div><div class="chips mt">${ks.map(row).join("")}</div>` : ""; };
+  document.getElementById("trlist").innerHTML = part(m === "body" ? "Body" : "Muscles", "muscles", mus) + part("Lifts", "lifts", ls) || `<div class="empty">Nothing by that name with two sessions logged.</div>`;
 }
 ACT.trTog = (d) => {
   const c = V.sel[V.metric], i = c.findIndex((s) => s.k === d.k);
-  if (i >= 0) { if (c.length === 1) return toast("Keep at least one"); c.splice(i, 1); } else if (c.length >= 3) return toast("Three at a time. Tap one to take it off"); else c.push({ k: d.k, c: free(c) });
-  render(); drawPick();
+  if (i >= 0) { if (c.length === 1) return toast("Keep at least one"); c.splice(i, 1); } else c.push({ k: d.k, c: free(c) });
+  keepSel(); render(); drawPick();
 };
 ACT.trHow = () => sheet("How this works", `<div class="trhow">
   <p><b>Strength.</b> Your best set each session becomes an estimated one-rep max (weight × (1 + reps ÷ 30)). It is a guide, and gets rougher above about 12 reps. A muscle's line is the average change of the lifts that train it, each measured against itself. Swapping a lift never moves the line.</p>

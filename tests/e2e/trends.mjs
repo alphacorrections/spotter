@@ -30,8 +30,20 @@ try {
 
   // Compare, one lift, scrub
   await act(p, "trPick"); await act(p, "trTog", '[data-k="chest"]'); await act(p, "trTog", '[data-k="back"]'); await act(p, "trTog", '[data-k="triceps"]').catch(() => {});
-  ck((await p.locator("#trchart .tr-line").count()) === 3, "three lines at most on one graph"); await see(p, "Up to three"); await act(p, "trTog", '[data-k="all"]');
+  await act(p, "trTog", '[data-k="triceps"]').catch(() => {}); await act(p, "trTog", '[data-k="all"]');
   ck((await p.locator("#trchart .tr-line").count()) === 2 && (await p.locator("#trchart .tr-line.c2").count()) === 1, "taking one off leaves the others in their own colours");
+  // Everything at once
+  await act(p, "trAll", '[data-g="muscles"]'); const nMus = (await p.locator("#trlist .chip[aria-pressed]").evaluateAll((e) => e.filter((x) => !x.dataset.k.startsWith("x:") && x.dataset.k !== "all").length));
+  ck(nMus >= 3 && (await p.locator("#trchart .tr-line").count()) === nMus, "Show all puts every muscle on the graph", String(nMus));
+  await act(p, "trAll", '[data-g="lifts"]'); const n = await p.locator("#trchart .tr-line").count(), names = await p.locator("#trchart .tr-end").count();
+  ck(n > nMus && names === n, "and lifts can join them, each named at the end of its line", `${n} lines, ${names} names`);
+  const ys = (await p.locator("#trchart .tr-end").evaluateAll((e) => e.map((x) => +x.getAttribute("y")))).sort((a, b) => a - b); ck(ys.every((y, i) => !i || y - ys[i - 1] > 12), "no two names overlap", ys.join());
+  await p.locator("#sheet [data-close]").first().click(); await pic(p, "all"); await act(p, "trFocus", '[data-k="back"]');
+  ck((await p.locator("#trchart .tr-line.on").count()) === 1 && (await p.locator("#trchart .tr-line.off").count()) === n - 1, "tapping a name brings its line forward and fades the rest"); await pic(p, "focus");
+  await act(p, "trFocus", '[data-k="back"]'); ck((await p.locator("#trchart .off").count()) === 0, "tapping it again brings them all back");
+  await p.reload(); await see(p, "What stands out"); ck((await p.locator("#trchart .tr-line").count()) === n, "your picks are still there after a restart");
+  await act(p, "trOne"); ck((await p.locator("#trchart .tr-line").count()) === 1, "Clear goes back to one line");
+  await act(p, "trPick"); await act(p, "trTog", '[data-k="chest"]'); await act(p, "trTog", '[data-k="back"]'); await act(p, "trTog", '[data-k="all"]');
   await p.fill("#trq", "lateral"); ck((await p.locator("#trlist .chip").count()) === 1, "the search finds a lift"); await p.locator("#sheet [data-close]").first().click();
   const box = await p.locator("#trchart").boundingBox(); await p.mouse.move(box.x + box.width / 2, box.y + 50); await p.waitForTimeout(100);
   ck(/Around /.test(await p.locator("#trread").innerText()) && (await p.locator("#trhair line").count()) === 1, "a finger or mouse on the graph reads out that week");

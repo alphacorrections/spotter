@@ -496,19 +496,21 @@ html.bodybig,html.bodybig body{overflow:hidden}
 .liftsame p{margin:4px 0 0}
 
 /* ---- Trends. Line colours are checked for colour-blind separation on every theme; lines are always named too. */
-:root{--t1:#338ced;--t2:#e76624;--t3:#00a888}
-:root[data-theme="light"]{--t1:#257de0;--t2:#f47230;--t3:#00b894}
+:root{--t1:#338ced;--t2:#e76624;--t3:#00a888;--t4:#e3b341;--t5:#a78bfa;--t6:#f06fae;--t7:#3cc8e0;--t8:#e5534b;--t9:#9bc53d;--t10:#b9a58f}
+:root[data-theme="light"]{--t1:#257de0;--t2:#f47230;--t3:#00b894;--t4:#a87a00;--t5:#7a55e0;--t6:#d13f8a;--t7:#0b8ea6;--t8:#c62f2f;--t9:#5f8a12;--t10:#7d6a55}
 .trtop{margin-bottom:12px}
 .trcard .chart{margin-top:12px;touch-action:pan-y;cursor:crosshair}
 .trcard .chart svg text{font:500 10.5px var(--tp-font);fill:var(--tp-ink2)}
 .trcard .grid line{stroke:var(--tp-line);stroke-width:1}.trcard .grid line.zero{stroke:var(--tp-ink2);stroke-opacity:.6}
 .tr-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
-.tr-line.c1{stroke:var(--t1)}.tr-line.c2{stroke:var(--t2)}.tr-line.c3{stroke:var(--t3)}
-.tr-dot.c1,.tr-bar.c1{fill:var(--t1)}.tr-dot.c2,.tr-bar.c2{fill:var(--t2)}.tr-dot.c3,.tr-bar.c3{fill:var(--t3)}
+.tr-line.c1,.tr-lead.c1{stroke:var(--t1)}.tr-line.c2,.tr-lead.c2{stroke:var(--t2)}.tr-line.c3,.tr-lead.c3{stroke:var(--t3)}.tr-line.c4,.tr-lead.c4{stroke:var(--t4)}.tr-line.c5,.tr-lead.c5{stroke:var(--t5)}.tr-line.c6,.tr-lead.c6{stroke:var(--t6)}.tr-line.c7,.tr-lead.c7{stroke:var(--t7)}.tr-line.c8,.tr-lead.c8{stroke:var(--t8)}.tr-line.c9,.tr-lead.c9{stroke:var(--t9)}.tr-line.c10,.tr-lead.c10{stroke:var(--t10)}
+.tr-line.dash{stroke-dasharray:5 4}.tr-line.on{stroke-width:3.5}.tr-line.off,.tr-dot.off,.tr-lead.off{opacity:.16}
+.tr-lead{fill:none;stroke-width:1;stroke-opacity:.7}.trcard .chart svg text.tr-end{fill:var(--tp-ink)}.trcard .chart svg text.tr-end.on{font-weight:700}.trcard .chart svg text.tr-end.off{opacity:.35}
+.tr-dot.c1,.tr-bar.c1{fill:var(--t1)}.tr-dot.c2,.tr-bar.c2{fill:var(--t2)}.tr-dot.c3,.tr-bar.c3{fill:var(--t3)}.tr-dot.c4,.tr-bar.c4{fill:var(--t4)}.tr-dot.c5,.tr-bar.c5{fill:var(--t5)}.tr-dot.c6,.tr-bar.c6{fill:var(--t6)}.tr-dot.c7,.tr-bar.c7{fill:var(--t7)}.tr-dot.c8,.tr-bar.c8{fill:var(--t8)}.tr-dot.c9,.tr-bar.c9{fill:var(--t9)}.tr-dot.c10,.tr-bar.c10{fill:var(--t10)}
 .tr-under{fill:var(--tp-ink2);fill-opacity:.45}.tr-base{stroke:var(--tp-line)}.tr-easy{fill:var(--tp-ink2);fill-opacity:.14}
 .tr-mark{stroke:var(--hi);stroke-width:1.5;stroke-dasharray:3 3}.tr-hair{stroke:var(--tp-ink);stroke-opacity:.6;stroke-width:1}
 .trkey{display:inline-block;width:14px;height:3px;border-radius:2px;flex:none;background:var(--tp-ink2)}
-.trkey.c1{background:var(--t1)}.trkey.c2{background:var(--t2)}.trkey.c3{background:var(--t3)}
+.trkey.c1{background:var(--t1)}.trkey.c2{background:var(--t2)}.trkey.c3{background:var(--t3)}.trkey.c4{background:var(--t4)}.trkey.c5{background:var(--t5)}.trkey.c6{background:var(--t6)}.trkey.c7{background:var(--t7)}.trkey.c8{background:var(--t8)}.trkey.c9{background:var(--t9)}.trkey.c10{background:var(--t10)}
 .trsel{display:inline-flex;align-items:center;gap:8px}.trsel[disabled]{opacity:1}
 .trread{padding:8px 0 4px;min-height:52px}
 .trv{display:flex;align-items:baseline;gap:8px;padding:4px 0}.trv .trkey{align-self:center}.trv span{flex:1;min-width:0}.trv b{white-space:nowrap}.trv em{font-style:normal;font-weight:500}
@@ -520,3 +522,8 @@ html.bodybig,html.bodybig body{overflow:hidden}
 .trmini{display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;border:1px solid var(--tp-line)}
 .trmt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.trmt b{font-size:16px}.trspark{flex:none;width:96px;height:36px}
 .trhow p{margin:0 0 12px}
+button.trv{width:100%;min-height:44px;align-items:center;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:10px;padding:4px 6px;margin:0}
+button.trv.on{background:var(--tp-card2)}button.trv.off{opacity:.55}
+.trread.many{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:0 10px}.trread.many>.muted{grid-column:1/-1}
+.trread.many .trv{font-size:13px;gap:6px;padding:4px}.trread.many .trkey{width:9px;height:4px}.tr-end{cursor:pointer}.trread.many .trv span:not(.muted){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trpart{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
