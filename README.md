@@ -55,6 +55,7 @@ Settings, Almanac makes a code. Almanac (the planner app) sends it to the `alman
 node --test tests/engine/engine.test.mjs    # 21 rule tests, including a replay of 100 logged sets from the old spreadsheet
 bash tests/db/run.sh                        # 54 privacy tests, with Supabase-style default permissions on a throwaway Postgres
 node tests/e2e/run.mjs                      # 72 browser checks against a stand-in for Supabase
+DENO=... node tests/e2e/lift.mjs           # the real coach function looking up a lift, two phones (npm i deno)
 ```
 
 The browser suite runs the real build against real Postgres with these migrations, behind PostgREST (the API server Supabase itself runs), with a small stand-in for sign-in. It needs a PostgREST binary: set `POSTGREST=/path/to/postgrest`.

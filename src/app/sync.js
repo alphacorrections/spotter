@@ -1,7 +1,7 @@
 // Offline first. Every change is saved on the phone at once and marked dirty.
 // When there is a connection and a signed-in account, dirty rows go up and
 // anything newer comes down. A dropped connection never loses a set.
-import { S, save, saveNow, onSave } from "./store.js";
+import { S, save, saveNow, onSave, sharedRow } from "./store.js";
 import { CLOUD } from "./cloud.js";
 
 const ACTIVITY_COLS = ["id", "domain", "title", "block_id", "week", "session_key", "started_at", "ended_at", "duration_s", "link_url", "note", "source", "external_id"];
@@ -38,7 +38,8 @@ async function push() {
   if (dirty.length) {
     await CLOUD.upsert("exercises", dirty.map((x) => ({
       id: x.id, name: x.name, domain: x.domain || "strength", source: "user", owner_id: uid, equipment: x.equipment || null,
-      primary_muscles: x.primary_muscles || [], region: x.region || null, load_type: x.load_type || "external", measure: x.measure || "reps",
+      primary_muscles: x.primary_muscles || [], secondary_muscles: x.secondary_muscles || [], mechanic: x.mechanic || null, unilateral: !!x.unilateral,
+      instructions: x.instructions || [], tips: x.tips || [], sources: x.sources || [], region: x.region || null, load_type: x.load_type || "external", measure: x.measure || "reps",
     })));
     clean(dirty, vers);
   }
@@ -135,13 +136,14 @@ function merge(local, remote, key = (r) => r.id) {
 async function pull() {
   const uid = CLOUD.uid();
   const own = "user_id=eq." + uid;
-  const [prof, priv, exs, progs, blocks, changes, acts, checks, body, health, nutr, saved] = await Promise.all([
+  const [prof, priv, exs, progs, blocks, changes, acts, checks, body, health, nutr, saved, shared] = await Promise.all([
     CLOUD.get("profiles?id=eq." + uid), CLOUD.get("profile_private?" + own),
     CLOUD.get("exercises?owner_id=eq." + uid), CLOUD.get("programs?owner_id=eq." + uid),
     CLOUD.get("blocks?" + own), CLOUD.get("block_changes?" + own),
     CLOUD.get(`activities?${own}&select=*,efforts(*)&order=started_at`),
     CLOUD.get("session_checkins?" + own), CLOUD.get("body_metrics?" + own),
     CLOUD.get("daily_health?" + own), CLOUD.get("nutrition_targets?" + own), CLOUD.get("saved_links?" + own),
+    CLOUD.get("exercises?source=eq.coach&order=name"),
   ]);
   if (prof[0] && !S.me._d) {
     S.me.display_name = prof[0].display_name; S.me.avatar = prof[0].avatar || null;
@@ -161,6 +163,9 @@ async function pull() {
   merge(S.changes, mark(changes));
   merge(S.programs, mark(progs));
   merge(S.exercises, mark(exs).map((x) => { delete x.owner_id; return x; }));
+  S.shared = shared.map(sharedRow);
+  // A lift of yours that was shared (perhaps from another phone) is the shared one now. Same id, so its history follows.
+  { const ids = new Set(S.shared.map((x) => x.id)); S.exercises = S.exercises.filter((x) => !ids.has(x.id)); }
   merge(S.body, mark(body), (r) => r.measured_on + r.kind);
   merge(S.health, mark(health), (r) => r.day + (r.source || "manual"));
   merge(S.nutrition, mark(nutr));

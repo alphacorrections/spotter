@@ -487,3 +487,10 @@ html.bodybig,html.bodybig body{overflow:hidden}
 .scanbox .grab{fill:transparent;cursor:grab}
 .scanbox .ext{stroke:#fff;stroke-width:2;stroke-dasharray:8 7;opacity:.85;vector-effect:non-scaling-stroke}
 #scanrows .kv span{display:inline-flex;align-items:center;gap:8px}
+
+/* ---- Coach looks up a lift */
+.linkbtn{background:none;border:0;color:var(--tp-ink);font:600 14px var(--tp-font);text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0;cursor:pointer;display:block}
+.liftbusy{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:26px 8px 34px}
+.liftbusy .bspin{border-color:var(--tp-line);border-top-color:currentColor}
+.liftsame{margin-bottom:12px}
+.liftsame p{margin:4px 0 0}

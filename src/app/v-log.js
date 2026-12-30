@@ -2,6 +2,7 @@
 // target already filled in. Also the swap, how-to and add-exercise sheets.
 import { S, save, touch, uid, ex, allExercises, openSession, lastSets, historyFor, fmtW, fmtN, unit, loadStep, imageUrl, howToUrl, nice , touchMe , templates } from "./store.js";
 import { ACT, CHG, VIEWS, go, render, backTop, sect, row, note, icon, esc, pill, tone, sheet, closeSheet, toast, chips, field, val, numVal, TP, gearName } from "./ui.js";
+import { liftFacts, liftSteps, liftFooter, liftWaiting } from "./v-lift.js";
 import { itemPlan, itemKey, setsLogged, setsSkipped, skipSet, logSet, addExtra, unlog, finishSession, discardSession, swapNow, alternatives, isNoGo , restFor, setLiftRest, noteRest, suggestShortRest , syncOpenSession } from "./train.js";
 import { TECH, RATING, whyTarget, EQUIPMENT } from "./words.js";
 import { chime } from "./sound.js";
@@ -283,9 +284,9 @@ ACT.howId = (d) => openHowTo(d.id, d.name);
 export function openHowTo(id, name, acts) {
   const e = ex(id), img = imageUrl(id, 0), img2 = imageUrl(id, 1);
   sheet(name || e.name, `${img ? `<div class="howimgs"><img src="${img}" alt="Start position" loading="lazy" onerror="this.remove()"><img src="${img2}" alt="End position" loading="lazy" onerror="this.remove()"></div>` : ""}
-    <div class="kv"><span>Works</span><b>${esc((e.muscles || []).concat(e.secondary || []).slice(0, 4).join(", ") || "—")}</b></div>
-    <div class="kv"><span>Equipment</span><b>${esc(gearName(e.equipment))}</b></div>
-    <div id="howsteps" class="mt small muted">${howToUrl(id) ? "Loading the steps…" : "No written steps for this one yet."}</div>
+    ${liftFacts(e)}
+    <div id="howsteps" class="mt${(e.steps || []).length ? "" : " small muted"}">${(e.steps || []).length ? liftSteps(e) : howToUrl(id) ? "Loading the steps…" : "No written steps for this one yet."}</div>
+    ${liftFooter(e)}
     <div class="acts">${acts || `<button class="tp-btn" data-close>Close</button>`}</div>`);
   const url = howToUrl(id);
   if (!url) return;
@@ -335,13 +336,14 @@ ACT.swapDo = (d) => {
 };
 
 // ---------------------------------------------------------------- exercise picker (shared)
-const PICK = { act: "", q: "", cat: "" };
-// Categories people think in, each a set of the library's muscle names. "mine" is lifts you made.
+export const PICK = { act: "", q: "", cat: "" };
+// Categories people think in, each a set of the library's muscle names. "mine" is lifts you made, "added" the ones Coach wrote up for everyone.
 const CATS = [["chest", "Chest", ["chest"]], ["back", "Back", ["lats", "middle back", "lower back", "traps"]], ["shoulders", "Shoulders", ["shoulders", "neck"]],
   ["biceps", "Biceps", ["biceps"]], ["triceps", "Triceps", ["triceps"]], ["forearms", "Forearms", ["forearms"]], ["quads", "Quads", ["quadriceps"]],
   ["hamstrings", "Hamstrings", ["hamstrings"]], ["glutes", "Glutes", ["glutes"]], ["calves", "Calves", ["calves"]], ["hips", "Inner and outer hip", ["adductors", "abductors"]],
-  ["core", "Core", ["abdominals"]], ["mine", "My lifts", []]];
-const catOf = (e) => (e.id.startsWith("u_") && !(e.muscles || []).length ? "mine" : (CATS.find((c) => c[2].includes((e.muscles || [])[0])) || [""])[0]);
+  ["core", "Core", ["abdominals"]], ["added", "New for everyone", []], ["mine", "Only mine", []]];
+const isMine = (e) => S.exercises.some((x) => x.id === e.id);
+const catOf = (e) => (isMine(e) && !(e.muscles || []).length ? "mine" : (CATS.find((c) => c[2].includes((e.muscles || [])[0])) || [""])[0]);
 // Other names people use for a lift: the names plans give them, plus a few gym-floor ones the library doesn't know.
 const AKA = { Cable_Crossover: ["Cable Chest Fly", "High Cable Fly"], Low_Cable_Crossover: ["Low Cable Fly"], Butterfly: ["Pec Deck", "Machine Fly", "Chest Fly Machine"], Reverse_Machine_Flyes: ["Reverse Pec Deck", "Rear Delt Machine"],
   Romanian_Deadlift: ["RDL"], Barbell_Deadlift: ["Conventional Deadlift"], Standing_Military_Press: ["OHP", "Overhead Press"], Barbell_Squat: ["Back Squat"], Pullups: ["Pull Up", "Pullup"], "Chin-Up": ["Chin Up", "Chinup"],
@@ -349,12 +351,13 @@ const AKA = { Cable_Crossover: ["Cable Chest Fly", "High Cable Fly"], Low_Cable_
   Leg_Extensions: ["Quad Extension"], Face_Pull: ["Rope Face Pull"], Barbell_Hip_Thrust: ["Hip Thrust"], Split_Squat_with_Dumbbells: ["Bulgarian Split Squat"] };
 let akaMap = null, akaFor = "";
 function aliases() {
-  const sig = S.blocks.length + ":" + S.programs.length;
+  const sig = S.blocks.length + ":" + S.programs.length + ":" + S.shared.map((x) => x.id).join();
   if (akaMap && akaFor === sig) return akaMap;
   const m = new Map(), add = (id, n) => { if (!n) return; const e = ex(id); if (n.toLowerCase() === e.name.toLowerCase()) return; if (!m.has(id)) m.set(id, new Set()); m.get(id).add(n); };
   const plans = templates.concat(S.programs.map((p) => p.template).filter(Boolean), S.blocks.map((b) => b.plan).filter(Boolean));
   for (const t of plans) for (const s of t.sessions || []) for (const sl of s.slots || []) add(sl.exercise, sl.display_name);
   for (const [id, list] of Object.entries(AKA)) list.forEach((n) => add(id, n));
+  for (const x of S.shared) (x.aliases || []).forEach((n) => add(x.id, n));
   akaMap = new Map([...m].map(([id, set]) => [id, [...set]])); akaFor = sig;
   return akaMap;
 }
@@ -366,23 +369,23 @@ function pickList() {
   const text = (e) => norm(e.name + " " + (aka.get(e.id) || []).join(" ") + " " + (e.muscles || []).join(" "));
   const rank = (e) => { const n = norm(e.name), a = (aka.get(e.id) || []).map(norm), full = norm(q); return n === full || a.includes(full) ? 0 : n.startsWith(full) || a.some((x) => x.startsWith(full)) ? 1 : n.includes(full) || a.some((x) => x.includes(full)) ? 2 : 3; };
   const hits = q ? pool.filter((e) => { const t = text(e); return words.every((w) => t.includes(w)); }).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, 40)
-    : PICK.cat ? pool.filter((e) => (PICK.cat === "mine" ? e.id.startsWith("u_") : catOf(e) === PICK.cat)).sort((a, b) => a.name.localeCompare(b.name))
-    : pool.filter((e) => ["Barbell_Squat", "Barbell_Bench_Press_-_Medium_Grip", "Barbell_Deadlift", "Pullups", "Dumbbell_Shoulder_Press", "Seated_Cable_Rows", "Leg_Press", "Barbell_Curl", "Triceps_Pushdown", "Pushups"].includes(e.id) || e.id.startsWith("u_")).slice(0, 30);
-  const add = row({ tile: icon("plus"), title: "Add a lift that's not on the list", sub: q ? `Create “${PICK.q.trim()}”` : "Name it and it's yours", act: "newExercise", chev: false });
+    : PICK.cat ? pool.filter((e) => (PICK.cat === "mine" ? isMine(e) : PICK.cat === "added" ? e.src === "coach" : catOf(e) === PICK.cat)).sort((a, b) => a.name.localeCompare(b.name))
+    : pool.filter((e) => ["Barbell_Squat", "Barbell_Bench_Press_-_Medium_Grip", "Barbell_Deadlift", "Pullups", "Dumbbell_Shoulder_Press", "Seated_Cable_Rows", "Leg_Press", "Barbell_Curl", "Triceps_Pushdown", "Pushups"].includes(e.id) || isMine(e)).slice(0, 30);
+  const add = row({ tile: icon("plus"), title: "Add a lift that's not on the list", sub: q ? `Coach can look up “${PICK.q.trim()}”` : "Coach can look it up for everyone", act: "newExercise", chev: false });
   // Each row picks the lift; the i beside it shows what the lift is without losing your place.
   return (hits.map((e) => `<div class="pickrow">` + row({ tile: icon("dumbbell"), title: e.name, sub: `${(e.muscles || [])[0] || "custom"} · ${gearName(e.equipment)}${aka.get(e.id) ? " · also " + aka.get(e.id).slice().sort((x, y) => (words.length ? words.filter((w) => norm(y).includes(w)).length - words.filter((w) => norm(x).includes(w)).length : 0)).slice(0, 2).join(", ") : ""}`, act: PICK.act, data: { id: e.id }, chev: false }) +
     `<button type="button" class="ibtn sm" data-act="pickInfo" data-id="${esc(e.id)}" aria-label="What is ${esc(e.name)}?">${icon("info")}</button></div>`).join("") ||
     `<div class="empty">${q ? "No exercise by that name." : "Nothing here yet."}</div>`) + (q || hits.length < 8 ? add : "");
 }
-const catChips = () => `<div class="catrow" id="excats">${[["", "Popular"]].concat(CATS).map(([v, l]) => `<button type="button" class="chip${PICK.cat === v ? " on" : ""}" data-act="pickCat" data-v="${v}" aria-pressed="${PICK.cat === v}">${l}</button>`).join("")}</div>`;
+const catChips = () => `<div class="catrow" id="excats">${[["", "Popular"]].concat(CATS.filter((c) => c[0] !== "added" || S.shared.some((x) => !x.retired))).map(([v, l]) => `<button type="button" class="chip${PICK.cat === v ? " on" : ""}" data-act="pickCat" data-v="${v}" aria-pressed="${PICK.cat === v}">${l}</button>`).join("")}</div>`;
 /** opts.from: a lift to start from. The picker opens on that lift's category, with every other category one tap away. */
 export function openPicker(title, act, opts = {}) {
   PICK.act = act; PICK.q = ""; PICK.cat = opts.from ? catOf(ex(opts.from)) : ""; PICK.title = title;
   drawPicker();
 }
 const scroller = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n; return null; };
-function drawPicker() {
-  sheet(PICK.title, `<input class="tp-input" id="exq" type="search" placeholder="Search every exercise, or a muscle" autocomplete="off" value="${esc(PICK.q)}">${catChips()}<button type="button" class="tp-btn tp-ghost tp-sm mt" data-act="newExercise">${icon("plus")} Not on the list? Add your own</button><div class="glass mt" id="exlist">${pickList()}</div>`);
+export function drawPicker() {
+  sheet(PICK.title, `<input class="tp-input" id="exq" type="search" placeholder="Search every exercise, or a muscle" autocomplete="off" value="${esc(PICK.q)}">${catChips()}<button type="button" class="tp-btn tp-ghost tp-sm mt" data-act="newExercise">${icon("plus")} Not on the list? Add your own</button>${liftWaiting()}<div class="glass mt" id="exlist">${pickList()}</div>`);
   const on = document.querySelector("#excats .on"); if (on && on.scrollIntoView) on.scrollIntoView({ inline: "center", block: "nearest" });
 }
 // Look at a lift from the list, then go back to the same spot or take it.
@@ -404,21 +407,6 @@ document.addEventListener("input", (e) => {
 });
 ACT.addExercise = () => openPicker("Add an exercise", "addPick");
 ACT.addPick = (d) => { const a = openSession(); if (!a.items.some((it) => !it.slot_key && it.exercise_id === d.id)) a.items.push({ slot_key: null, exercise_id: d.id }); save(); closeSheet(); render(); };
-ACT.newExercise = () => {
-  sheet("New exercise", `${field("nxn", "Name", PICK.q, "e.g. Pendulum Squat")}
-    <label class="tp-label">Body area</label><div class="seg" id="nxr">${[["upper", "Upper"], ["lower", "Lower"], ["core", "Core"]].map(([v, l], i) => `<button type="button" data-v="${v}" class="${i ? "" : "on"}">${l}</button>`).join("")}</div>
-    <label class="tp-label">Loaded with</label><div class="seg" id="nxl"><button type="button" data-v="external" class="on">Weight</button><button type="button" data-v="bodyweight">Bodyweight</button></div>
-    <div class="acts"><button class="tp-btn tp-ghost" data-close>Cancel</button><button class="tp-btn" data-act="newExerciseSave">Save</button></div>`);
-};
-ACT.newExerciseSave = () => {
-  const name = val("nxn");
-  if (!name) return toast("Give it a name");
-  const pickv = (id) => document.querySelector(`#${id} .on`).getAttribute("data-v");
-  const e = touch({ id: "u_" + uid().replace(/-/g, "").slice(0, 16), name, domain: "strength", equipment: "other", primary_muscles: [], muscles: [], secondary: [], region: pickv("nxr"), load_type: pickv("nxl"), measure: "reps" });
-  S.exercises.push(e); save();
-  (ACT[PICK.act] || (() => {}))({ id: e.id });
-};
-
 // ---------------------------------------------------------------- finishing
 ACT.finishAsk = () => {
   const a = openSession(), n = a.efforts.filter((e) => e.kind === "work").length;

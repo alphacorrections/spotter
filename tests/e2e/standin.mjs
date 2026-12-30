@@ -54,6 +54,17 @@ export function startStandin(port) {
           return send(200, session(email));
         }
         if (url.pathname === "/auth/v1/logout") return send(204, null);
+        if (url.pathname === "/auth/v1/user") {   // who a token belongs to: what the server functions ask
+          const [h, b, sig] = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").split(".");
+          if (!sig || crypto.createHmac("sha256", SECRET).update(h + "." + b).digest("base64url") !== sig) return send(401, { msg: "invalid JWT" });
+          const c = JSON.parse(Buffer.from(b, "base64url").toString()); return send(200, { id: c.sub, email: c.email });
+        }
+        if (url.pathname.startsWith("/functions/v1/coach") && process.env.COACH_PORT) {   // the real function, when a test runs it
+          const headers = { ...req.headers }; delete headers.host; delete headers.origin;
+          const up = http.request({ host: "127.0.0.1", port: +process.env.COACH_PORT, method: req.method, path: "/", headers }, (pr) => { res.writeHead(pr.statusCode, pr.headers); pr.pipe(res); });
+          up.on("error", (e) => send(502, { message: "coach function unreachable: " + e.message }));
+          return up.end(raw);
+        }
         if (url.pathname === "/__test/code") return send(200, { code: codes.get(url.searchParams.get("email")) || null });
         if (url.pathname.startsWith("/rest/v1/")) {
           const headers = { ...req.headers, host: "127.0.0.1:54330" };

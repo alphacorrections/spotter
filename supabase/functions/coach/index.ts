@@ -5,6 +5,7 @@
 // Claude never changes anything itself. It can end a reply with a proposal block; the app shows it as a
 // card and nothing happens until the person taps Apply.
 import postgres from "npm:postgres@3.4.5";
+import { LIFT, cleanLift, cleanName, exact, near, normName, pagesOf, readBlock, slug } from "./lift.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -42,6 +43,8 @@ Rules for plan_change: "slot" must be a slot key from DATA.plan, "session" a ses
 \`\`\`
 Rules for eat_day: 3 to 8 items, slots Breakfast, Lunch, Dinner or Snack, real foods with portions, honest estimates for kcal and protein. The day's total must land within 100 calories of DATA.target.kcal and reach DATA.target.protein within 15 g. Follow DATA.eat.diet and anything they tell you they will not eat.
 
+If they want a lift that is not in DATA.library, do not guess an id. Tell them to open any exercise list, tap "Not on the list? Add your own", type the name and tap "Ask Coach": you research it on the web and it goes on everyone's list. Then they can ask you to put it in their plan.
+
 Only use a block when they asked for a change or a day of eating. For questions, just answer.`;
 
 // Import: read a photo, screenshot, PDF or pasted text of someone's routine and return it as plain data.
@@ -75,9 +78,9 @@ async function userOf(req: Request): Promise<string | null> {
   return (u && u.id) || null;
 }
 // deno-lint-ignore no-explicit-any
-async function ask(body: any, effort: boolean): Promise<Response> {
+async function ask(body: any, effort: boolean, signal?: AbortSignal): Promise<Response> {
   if (effort) body = { ...body, output_config: { effort: EFFORT } };
-  return await fetch(API, { method: "POST", headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2026-10-21", "content-type": "application/json" }, body: JSON.stringify(body) });
+  return await fetch(API, { method: "POST", signal, headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2026-10-21", "content-type": "application/json" }, body: JSON.stringify(body) });
 }
 
 // deno-lint-ignore no-explicit-any
@@ -123,6 +126,99 @@ async function importRoutine(sql: any, uid: string, day: string, p: any): Promis
   return json({ ok: true, routine, left: Math.max(0, CAP - used[0].n) });
 }
 
+// ---- Lifts that are not in the library. Look one up on the web, show it, and add it for everyone once they say yes.
+const LIVE = "owner_id is null and not retired and domain = 'strength'";
+// deno-lint-ignore no-explicit-any
+const shown = (r: any) => ({ id: r.id, name: r.name, domain: r.domain, equipment: r.equipment, mechanic: r.mechanic, primary_muscles: r.primary_muscles, secondary_muscles: r.secondary_muscles, region: r.region, load_type: r.load_type, measure: r.measure, unilateral: r.unilateral, instructions: r.instructions, tips: r.tips, aliases: r.aliases, sources: r.sources, added_by: r.added_by, retired: r.retired });
+
+// deno-lint-ignore no-explicit-any
+async function liftLookup(sql: any, uid: string, day: string, p: any): Promise<Response> {
+  const name = cleanName(p.name), hint = String(p.note || "").replace(/\s+/g, " ").trim().slice(0, 300), own = p.exercise ? String(p.exercise) : null;
+  if (!name) return json({ ok: false, error: "Type the name of the lift." });
+  if (own && !(await sql`select 1 from public.exercises where id = ${own} and source = 'user' and owner_id = ${uid}`).length) return json({ ok: false, error: "That lift is not saved to your account yet. Try again in a minute." });
+  const lib = await sql.unsafe(`select id, name, aliases from public.exercises where ${LIVE}`);
+  // Already there by name: no need to spend a question. (Someone filling in their own lift still wants the write-up.)
+  const have = exact(name, lib);
+  if (have && !own) return json({ ok: true, same: { id: have.id, name: have.name }, lift: null });
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ ok: false, error: "Ask Coach is not set up yet (no API key on the server)." });
+
+  const used = await sql`insert into public.ai_usage (user_id, day, n) values (${uid}, ${day}, 1) on conflict (user_id, day) do update set n = public.ai_usage.n + 1 returning n`;
+  if (used[0].n > CAP) return json({ ok: false, error: "That is the limit of " + CAP + " Coach questions for today. It resets tomorrow.", left: 0 });
+  const refund = () => sql`update public.ai_usage set n = greatest(0, n - 1) where user_id = ${uid} and day = ${day}`;
+  const left = Math.max(0, CAP - used[0].n);
+
+  // deno-lint-ignore no-explicit-any
+  const messages: any[] = [{ role: "user", content: "The lift: " + JSON.stringify(name) + (hint ? "\nTheir note about it: " + JSON.stringify(hint) : "") + "\n\nLIBRARY (entries with similar names, as id: name):\n" + (near(name, lib).map((e) => e.id + ": " + e.name).join("\n") || "(none)") }];
+  // The server is cut off at 150 seconds, so stop before that and say so.
+  const stop = AbortSignal.timeout(125_000), pages = new Map<string, string>();
+  let eff = true, out = "";
+  try {
+    for (let turn = 0; turn < 5; turn++) {
+      const body = { model: MODEL, max_tokens: 8000, system: LIFT, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 4 }], messages };
+      let r = await ask(body, eff, stop), j = await r.json().catch(() => ({}));
+      if (r.status === 400 && eff && /output_config|effort/i.test(String(j?.error?.message || ""))) { eff = false; r = await ask(body, eff, stop); j = await r.json().catch(() => ({})); }
+      if (!r.ok) {
+        await refund();
+        const m = String(j?.error?.message || "");
+        return json({ ok: false, error: /web.?search/i.test(m) ? "Web search is switched off for Coach's API key. Kevin can turn it on in the Claude Console, under Capabilities." : r.status === 401 ? "The API key is not working." : /credit|billing|balance/i.test(m) ? "The AI credits have run out." : r.status === 429 || r.status === 529 ? "Coach is busy. Try again in a minute." : "Coach could not look that up (" + r.status + ")." });
+      }
+      pagesOf(j.content, pages);
+      // deno-lint-ignore no-explicit-any
+      out += (j.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text || "").join("");
+      if (j.stop_reason !== "pause_turn") break;   // a long search is handed back part-way: send it back as it is and it carries on
+      messages.push({ role: "assistant", content: j.content });
+    }
+  } catch (e) {
+    await refund();
+    if (stop.aborted) return json({ ok: false, error: "That took too long. Try again in a minute." });
+    throw e;
+  }
+  const c = cleanLift(readBlock(out), pages, lib);
+  if (c.error) return json({ ok: false, error: c.error, left });
+  await sql`delete from public.exercise_drafts where user_id = ${uid} and created_at < now() - interval '2 days'`;
+  const d = await sql`insert into public.exercise_drafts (user_id, for_exercise, data) values (${uid}, ${own}, ${sql.json(c.lift)}) returning id`;
+  const same = c.same || (own ? have : null);
+  return json({ ok: true, draft: d[0].id, lift: c.lift, same: same ? { id: same.id, name: same.name } : null, left });
+}
+
+// deno-lint-ignore no-explicit-any
+async function liftAdd(sql: any, uid: string, p: any): Promise<Response> {
+  if (!/^[0-9a-f-]{36}$/i.test(String(p.draft || ""))) return json({ ok: false, error: "That write-up has expired. Look the lift up again." });
+  const name = cleanName(p.name);
+  if (!name) return json({ ok: false, error: "Give it a name." });
+  // deno-lint-ignore no-explicit-any
+  return await sql.begin(async (tx: any) => {
+    // One at a time, so two people adding the same lift at once cannot both get in.
+    await tx`select pg_advisory_xact_lock(7768)`;
+    const d = (await tx`select * from public.exercise_drafts where id = ${p.draft} and user_id = ${uid}`)[0];
+    if (!d) return json({ ok: false, error: "That write-up has expired. Look the lift up again." });
+    const lib = await tx.unsafe(`select id, name, aliases from public.exercises where ${LIVE}`), have = exact(name, lib);
+    if (have) return json({ ok: false, error: `"${have.name}" is already on everyone's list. Use that one, or give this a different name.`, same: { id: have.id, name: have.name } });
+    const l = d.data, aliases = [...new Set([...(l.aliases || []), l.name])].filter((a) => normName(a) !== normName(name)).slice(0, 5);
+    let row;
+    if (d.for_exercise) {
+      row = (await tx`update public.exercises set source = 'coach', owner_id = null, added_by = ${uid}, name = ${name}, equipment = ${l.equipment}, mechanic = ${l.mechanic},
+          primary_muscles = ${l.primary}, secondary_muscles = ${l.secondary}, region = ${l.region}, unilateral = ${l.unilateral}, instructions = ${l.steps}, tips = ${l.tips}, aliases = ${aliases}, sources = ${tx.json(l.sources)}
+        where id = ${d.for_exercise} and source = 'user' and owner_id = ${uid} returning *`)[0];   // how it is logged (weight, reps) stays as it was: there are sets saved that way
+      if (!row) return json({ ok: false, error: "That lift is no longer yours to share." });
+    } else {
+      let id = slug(name);
+      for (let i = 2; (await tx`select 1 from public.exercises where id = ${id}`).length; i++) id = slug(name) + "_" + i;
+      row = (await tx`insert into public.exercises (id, name, domain, source, added_by, equipment, mechanic, primary_muscles, secondary_muscles, region, load_type, measure, unilateral, instructions, tips, aliases, sources)
+        values (${id}, ${name}, 'strength', 'coach', ${uid}, ${l.equipment}, ${l.mechanic}, ${l.primary}, ${l.secondary}, ${l.region}, ${l.load_type}, ${l.measure}, ${l.unilateral}, ${l.steps}, ${l.tips}, ${aliases}, ${tx.json(l.sources)}) returning *`)[0];
+    }
+    await tx`delete from public.exercise_drafts where id = ${d.id}`;
+    return json({ ok: true, exercise: shown(row) });
+  });
+}
+
+// Take a lift off everyone's list. It keeps its name and write-up for anyone who has already logged it.
+// deno-lint-ignore no-explicit-any
+async function liftRemove(sql: any, uid: string, p: any): Promise<Response> {
+  const r = await sql`update public.exercises set retired = true where id = ${String(p.exercise || "")} and source = 'coach' and (added_by = ${uid} or ${uid === OWNER}) returning id`;
+  return json(r.length ? { ok: true } : { ok: false, error: "Only the person who added it, or Kevin, can take it off the list." });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -137,10 +233,13 @@ Deno.serve(async (req) => {
     const day = /^\d{4}-\d\d-\d\d$/.test(String(p.day || "")) && near(String(p.day)) ? String(p.day) : today;
     if (p.action === "status") {
       const u = (await sql`select n from public.ai_usage where user_id = ${uid} and day = ${day}`)[0];
-      return json({ ok: true, allowed, ready: !!Deno.env.get("ANTHROPIC_API_KEY"), left: Math.max(0, CAP - (u?.n || 0)), cap: CAP });
+      return json({ ok: true, allowed, ready: !!Deno.env.get("ANTHROPIC_API_KEY"), left: Math.max(0, CAP - (u?.n || 0)), cap: CAP, owner: uid === OWNER });
     }
     if (!allowed) return json({ ok: false, error: "Ask Coach is for members of the group. Join with an invite code first." });
     if (p.action === "import") return await importRoutine(sql, uid, day, p);
+    if (p.action === "lift_lookup") return await liftLookup(sql, uid, day, p);
+    if (p.action === "lift_add") return await liftAdd(sql, uid, p);
+    if (p.action === "lift_remove") return await liftRemove(sql, uid, p);
     if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ ok: false, error: "Ask Coach is not set up yet (no API key on the server)." });
     // deno-lint-ignore no-explicit-any
     const msgs = (Array.isArray(p.messages) ? p.messages : []).filter((m: any) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim()).slice(-10)

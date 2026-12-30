@@ -1,0 +1,134 @@
+{
+  "Pendulum_Squat": {
+    "secondary": ["glutes", "adductors"],
+    "steps": [
+      "Set the shoulder pads so you can stand tall under them, and put the foot plate at a middle angle if it moves. Do your first set with the empty machine.",
+      "Stand with your back flat on the pad, shoulders under the pads, feet about hip width in the middle of the plate.",
+      "Brace, stand up straight and release the safety stop.",
+      "Bend your knees and sink in a slow arc until your thighs are at least level with the plate, as deep as you can go with your back still on the pad.",
+      "Push the plate away through your whole foot until you are nearly straight.",
+      "After the last rep, stand tall, set the stop, then lower until the machine rests on it."
+    ],
+    "tips": [
+      "Add weight in small jumps. The arc makes the bottom harder than a leg press with the same plates.",
+      "If your heels lift or your hips roll off the pad, move your feet up the plate a little or stop slightly higher.",
+      "Try the safety stop with no weight on, so you know how to get out if you miss a rep."
+    ],
+    "sources": [
+      { "title": "StrengthLog: Pendulum Squat", "url": "https://www.strengthlog.com/pendulum-squat/" },
+      { "title": "PowerliftingTechnique: Pendulum Squat", "url": "https://powerliftingtechnique.com/pendulum-squat/" }
+    ]
+  },
+  "Sissy_Squat": {
+    "steps": [
+      "Stand with your feet hip width, holding a post or rack lightly with one hand.",
+      "Rise onto the balls of your feet and squeeze your glutes so your knees, hips and shoulders form one line.",
+      "Bend your knees and let them travel forward over your toes while your body leans back as one piece.",
+      "Go only as low as you can control, then push through the balls of your feet to stand up."
+    ],
+    "tips": [
+      "Bending at the hips takes the work off your quads. Keep the line from knees to shoulders.",
+      "Start shallow and add depth over weeks. This one loads the knees hard. If they hurt, do leg extensions or a heel-raised squat instead."
+    ],
+    "sources": [
+      { "title": "BarBend: Sissy Squat", "url": "https://barbend.com/sissy-squat/" },
+      { "title": "PowerliftingTechnique: Sissy Squat", "url": "https://powerliftingtechnique.com/sissy-squat/" }
+    ]
+  },
+  "Copenhagen_Plank": {
+    "steps": [
+      "Lie on your side next to a sturdy bench, elbow on the floor right under your shoulder.",
+      "Rest your top leg on the bench: the inside of the knee for the easier version, the inside of the ankle for the harder one.",
+      "Press the top leg down into the bench and lift your hips until you are straight from head to feet. Your bottom leg hangs or rests under the bench.",
+      "Hold and keep breathing. Lower with control, then switch sides."
+    ],
+    "tips": [
+      "Start on the knee and build to 20 to 30 seconds a side before you move to the ankle.",
+      "End the set when your hips sag or your chest turns toward the floor.",
+      "A hard squeeze on the inner thigh is normal. Sharp groin pain is not: stop."
+    ],
+    "sources": [
+      { "title": "University of Calgary: Copenhagen, knee supported", "url": "https://ucalgary.ca/shred-injuries/all-sports/soccer/copenhagen-knee-supported-hold" },
+      { "title": "Livestrong: Copenhagen Plank", "url": "https://livestrong.com/article/13777994-copenhagen-plank" }
+    ]
+  },
+  "Dumbbell_Walking_Lunge": {
+    "steps": [
+      "Stand tall with a dumbbell in each hand, arms straight at your sides, feet hip width.",
+      "Take a long step forward and lower until your back knee is just above the floor.",
+      "Push through the front foot and bring the back leg straight through into the next step.",
+      "Keep walking, one leg then the other, until the set is done."
+    ],
+    "tips": [
+      "Step as if your feet are on two rails, not one line. It is much easier to balance.",
+      "A shorter step puts more on the quads, a longer one more on the glutes.",
+      "Keep your chest up and let the dumbbells hang. If your grip gives out first, use straps."
+    ],
+    "sources": [
+      { "title": "StrengthLog: Dumbbell Walking Lunge", "url": "https://www.strengthlog.com/dumbbell-walking-lunge/" },
+      { "title": "BarBend: Walking Lunges", "url": "https://barbend.com/benefits-of-walking-lunges/" }
+    ]
+  },
+  "Burpee": {
+    "steps": [
+      "Stand with your feet about shoulder width.",
+      "Squat down, put your hands flat on the floor and jump or step your feet back to a plank.",
+      "Do a push-up, or lower your chest to the floor and press up.",
+      "Jump or step your feet back to your hands, then stand and jump with your arms overhead."
+    ],
+    "tips": [
+      "Keep your middle tight in the plank so your lower back does not sag.",
+      "Step instead of jumping, or drop the push-up, once your form slips."
+    ],
+    "sources": [
+      { "title": "Cleveland Clinic: How to do a burpee", "url": "https://health.clevelandclinic.org/how-to-do-burpee/" },
+      { "title": "Red Bull: Burpee form", "url": "https://www.redbull.com/us-en/how-to-do-a-burpee-correct-form" }
+    ]
+  },
+  "Kettlebell_Halo": {
+    "secondary": ["traps"],
+    "steps": [
+      "Stand tall and hold a light kettlebell upside down by the sides of its handle, at chest height.",
+      "Brace your middle and squeeze your glutes so your ribs stay down.",
+      "Move the bell around your head in a slow, close circle, elbows bent, and bring it back to your chest.",
+      "Go the other way on the next rep."
+    ],
+    "tips": [
+      "Move the bell around your head, not your head around the bell.",
+      "Go lighter if your lower back arches when the bell passes behind you."
+    ],
+    "sources": [
+      { "title": "Muscle & Strength: Kettlebell Halo", "url": "https://www.muscleandstrength.com/exercises/kettlebell-halo" },
+      { "title": "Peloton: Kettlebell Halos", "url": "https://www.onepeloton.com/blog/kettlebell-halos" }
+    ]
+  },
+  "Kettlebell_Halo_With_Overhead_Extension": {
+    "steps": [
+      "Hold a light kettlebell by the sides of its handle at chest height.",
+      "Circle it slowly around your head and stop when it is behind you.",
+      "With your elbows pointing up, straighten your arms to lift the bell overhead, then bend them to lower it again.",
+      "Finish the circle back to your chest. Switch direction on the next rep."
+    ],
+    "tips": [
+      "Pick a weight you can extend overhead with control. The extension is the hard part.",
+      "Keep your ribs down so your lower back does not arch."
+    ],
+    "sources": [
+      { "title": "BarBend: Kettlebell Halo", "url": "https://barbend.com/?p=221781" }
+    ]
+  },
+  "Kettlebell_Overhead_Triceps_Extension": {
+    "steps": [
+      "Stand tall and hold a kettlebell by the sides of its handle, arms straight overhead.",
+      "Keep your upper arms still and bend your elbows to lower the bell behind your head.",
+      "Straighten your arms to bring it back overhead."
+    ],
+    "tips": [
+      "Keep your elbows pointing forward and close to your head.",
+      "Brace your middle. If your back arches, sit down or go lighter."
+    ],
+    "sources": [
+      { "title": "Tom's Guide: kettlebell arm routine", "url": "https://www.tomsguide.com/wellness/fitness/if-you-want-sculpted-arms-and-shoulders-id-follow-this-trainers-5-move-upper-body-kettlebell-routine" }
+    ]
+  }
+}

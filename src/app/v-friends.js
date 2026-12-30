@@ -39,7 +39,7 @@ const faceOf = (uid, cls) => { const mine = uid === CLOUD.uid(), m = G.members.f
 const nameOf = (uid) => (uid === CLOUD.uid() ? "You" : G.members.find((m) => m.user_id === uid)?.profiles?.display_name || "Someone");
 const membersOf = (gid) => G.members.filter((m) => m.group_id === gid);
 
-const liftName = (id) => { const e = ex(id); return /^u_[0-9a-f]{8,}$/.test(id) && e.id === id && !S.exercises.some((x) => x.id === id) ? "Their own lift" : e.name; };
+const liftName = (id) => { const e = ex(id); return /^u_[0-9a-f]{8,}$/.test(id) && e.id === id && !S.exercises.some((x) => x.id === id) && !S.shared.some((x) => x.id === id) ? "Their own lift" : e.name; };
 /** One lift's sets in words: "130 lb × 10, 10, 10, 9" when the weight holds, each set spelled out when it changes. */
 function setsLine(es) {
   const secs = es.every((e) => e.reps == null && e.duration_s), val = (e) => (secs ? e.duration_s : e.reps), w0 = es[0].weight;

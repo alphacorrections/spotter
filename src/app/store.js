@@ -3,6 +3,7 @@
 // not a translation. A row with _d set has changes the server has not seen.
 import LIBRARY from "../data/exercises.json";
 import TEMPLATES from "../data/templates.json";
+import HOWTO from "../data/howto.json";
 import { e1rm } from "../engine/progression.mjs";
 
 const KEY = "spotter.v1";
@@ -17,6 +18,7 @@ function blank() {
       settings: { onboarded: false, focus: null },
     },
     exercises: [],   // lifts you made up
+    shared: [],      // lifts Coach researched, the same list for everyone (see sharedRow)
     programs: [],    // plans you saved or shared
     blocks: [],      // your runs of a plan
     changes: [],     // why a slot changed
@@ -88,14 +90,23 @@ export function ago(iso) {
 }
 
 // ---------------------------------------------------------------- library
+// A few library lifts came with no photos or steps. Their write-ups live in howto.json.
+for (const x of LIBRARY) { const h = HOWTO[x.id]; if (h) Object.assign(x, h); }
 const LIB = new Map(LIBRARY.map((x) => [x.id, x]));
 export const library = LIBRARY;
 export const templates = TEMPLATES;
+/** A lift Coach researched, as the database has it, in the shape the library uses. */
+export const sharedRow = (r) => ({ id: r.id, name: r.name, domain: r.domain || "strength", equipment: r.equipment || "other", mechanic: r.mechanic || null, muscles: r.primary_muscles || [], secondary: r.secondary_muscles || [], region: r.region || "upper",
+  load_type: r.load_type || "external", measure: r.measure || "reps", unilateral: !!r.unilateral, tags: r.tags || [], img: 0, steps: r.instructions || [], tips: r.tips || [], aliases: r.aliases || [], sources: r.sources || [], added_by: r.added_by || null, retired: !!r.retired, src: "coach" });
+const own = (x) => ({ ...x, muscles: x.primary_muscles || x.muscles || [], secondary: x.secondary_muscles || x.secondary || [], steps: x.instructions || [] });
 export function ex(id) {
-  return LIB.get(id) || S.exercises.find((x) => x.id === id) ||
-    { id, name: String(id || "Exercise").replace(/^u_/, "").replace(/_/g, " "), muscles: [], secondary: [], equipment: "other", region: "upper", load_type: "external", measure: "reps", domain: "strength" };
+  const lib = LIB.get(id) || S.shared.find((x) => x.id === id); if (lib) return lib;
+  const mine = S.exercises.find((x) => x.id === id);
+  return mine ? own(mine) :
+    { id, name: String(id || "Exercise").replace(/^[uc]_/, "").replace(/_/g, " "), muscles: [], secondary: [], equipment: "other", region: "upper", load_type: "external", measure: "reps", domain: "strength" };
 }
-export function allExercises() { return S.exercises.map((x) => ({ ...x, muscles: x.primary_muscles || x.muscles || [] })).concat(LIBRARY); }
+/** Every lift you can pick: your own, the ones Coach added for everyone, and the library. */
+export function allExercises() { return S.exercises.map(own).concat(S.shared.filter((x) => !x.retired), LIBRARY); }
 export function template(slug) { return TEMPLATES.find((t) => t.slug === slug) || S.programs.find((p) => p.slug === slug)?.template || null; }
 export function imageUrl(id, n = 0) {
   const e = LIB.get(id);
