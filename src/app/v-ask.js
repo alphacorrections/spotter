@@ -1,6 +1,7 @@
 // Ask Coach: a chat with Claude about your own training and eating.
 // Each question goes to the server with a summary of your plan, recent sessions and eating target.
 // Coach can propose a plan change or a day of eating. Nothing changes until you tap Apply.
+import { coachDigest } from "./v-trends.js";
 import { S, ex, ymd, nice, finished, activeBlock, openSession, allExercises, gear, unit, fmtW, touchMe, template } from "./store.js";
 import { ACT, CHG, VIEWS, go, render, backTop, sect, note, icon, esc, toast } from "./ui.js";
 import { CLOUD } from "./cloud.js";
@@ -47,6 +48,7 @@ function context(question) {
   const since = new Date(Date.now() - 14 * 864e5).toISOString(), other = {};
   for (const a of finished()) if (a.domain !== "strength" && a.started_at >= since) other[a.domain] = (other[a.domain] || 0) + 1;
   c.last14days = other;
+  const tr = coachDigest(); if (tr) c.trends = tr;   // built without any wearable rows
   const st = stalls(), dl = deload({ noWearable: true });
   if (st.length) c.levelledOff = st.map((e) => e.name);
   if (dl.due) c.easyWeekDue = dl.reasons;
@@ -122,6 +124,7 @@ async function send(text) {
 }
 ACT.askSend = () => send(document.getElementById("askbox")?.value || A.draft);
 ACT.askStarter = (d) => send(STARTERS[+d.i]);
+ACT.askTrends = () => { load(); go("ask"); if (CLOUD.ready() && CLOUD.on()) send("Review my trends. What is working, what has levelled off or slipped, and what is the likely cause? Then propose the one or two plan changes most worth making for my goal."); };
 ACT.askClear = () => { A.msgs = []; keep(); render(); };
 ACT.askSkip = (d) => { const m = A.msgs[+d.i]; if (m) { delete m.action; keep(); render(); } };
 ACT.askApply = (d) => {

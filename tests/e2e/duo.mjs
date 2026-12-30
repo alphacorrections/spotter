@@ -11,7 +11,7 @@ export const SIZES = [
 ];
 // DUO_ONLY=body,progress checks just those screens.
 const ONLY = process.env.DUO_ONLY ? process.env.DUO_ONLY.split(",") : null;
-const SCREENS = ["today", "plans", "progress", "friends", "calendar", "coach", "eat", "prefs", "routines", "notify", "ask", "wear", "saved", "editor", "mobility", "body", "log"].filter((s) => !ONLY || ONLY.includes(s));
+const SCREENS = ["today", "plans", "progress", "friends", "calendar", "coach", "eat", "prefs", "routines", "notify", "ask", "wear", "saved", "editor", "mobility", "body", "trends", "log"].filter((s) => !ONLY || ONLY.includes(s));
 const FOLD = 334;
 
 // What the rules measure, run inside the page.

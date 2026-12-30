@@ -55,6 +55,7 @@ Settings, Almanac makes a code. Almanac (the planner app) sends it to the `alman
 node --test tests/engine/engine.test.mjs    # 21 rule tests, including a replay of 100 logged sets from the old spreadsheet
 bash tests/db/run.sh                        # 54 privacy tests, with Supabase-style default permissions on a throwaway Postgres
 node tests/e2e/run.mjs                      # 72 browser checks against a stand-in for Supabase
+node tests/e2e/trends.mjs                   # the Trends screen: graphs, findings, plan edits
 DENO=... node tests/e2e/lift.mjs           # the real coach function looking up a lift, two phones (npm i deno)
 ```
 

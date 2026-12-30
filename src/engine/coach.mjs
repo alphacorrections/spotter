@@ -15,6 +15,21 @@ export function stalled(bests) {
 }
 
 /**
+ * The sessions of a lift that can fairly be compared with each other: everything since the last break.
+ * A break is more than 16 days off, or a jump of over a third between sessions (a different machine, or logged
+ * another way). Without this, climbing back after time off reads as a stall for months.
+ *   points  [{ best, at | t }], oldest first
+ */
+export function sinceBreak(points) {
+  let from = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i], days = (new Date(b.at ?? b.t) - new Date(a.at ?? a.t)) / 86400000;
+    if (days > 16 || b.best > a.best * 1.35 && b.best - a.best > 5 || b.best < a.best * 0.65 && a.best - b.best > 5) from = i;
+  }
+  return points.slice(from);
+}
+
+/**
  * A deload is suggested when any two of three things are true in the same week.
  *   stalledCount   lifts currently stalled
  *   ratings        this week's session ratings, 1..5

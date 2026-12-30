@@ -1160,7 +1160,7 @@ try {
     check(!/sleep|readiness|resting|oura/i.test(ctxTxt), "nothing from Oura reaches Coach, not even the sleep reason behind an easy week", (ctxTxt.match(/.{0,60}(sleep|readiness|resting|recovery|oura).{0,60}/i) || [""])[0]);
     { // The Body screen's numbers stay on the phone and in your private rows: Coach gets none of them.
       const mine = await state(k);
-      check(mine.me.settings.body_fit === true && mine.body.some((x) => x.kind === "waist") && mine.me.height_cm > 0 && !/body_fit|bodyscan|waist|height|shoulders|hips/i.test(ctxTxt), "nothing from the Body screen reaches Coach: no measurements, no height, no scan", (ctxTxt.match(/.{0,60}(body_fit|bodyscan|waist|height|shoulders|hips).{0,60}/i) || [""])[0]);
+      check(mine.me.settings.body_fit === true && mine.body.some((x) => x.kind === "waist") && mine.me.height_cm > 0 && !/body_fit|bodyscan|waist|height|shoulders|hips/i.test(ctxTxt.replace(/"group":"[^"]*"/g, "")), "nothing from the Body screen reaches Coach: no measurements, no height, no scan", (ctxTxt.match(/.{0,60}(body_fit|bodyscan|waist|height|shoulders|hips).{0,60}/i) || [""])[0]);
     }
     check((await k.locator(".aska b").first().innerText()) === "Keep going." && /19 questions left/.test(await k.locator(".top").innerText()), "the answer shows with its formatting and the questions left today");
     await k.fill("#askbox", "My shoulder is sore. Rework Upper 2."); await act(k, "askSend"); await see(k, "Proposed change");

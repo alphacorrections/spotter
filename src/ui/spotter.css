@@ -494,3 +494,29 @@ html.bodybig,html.bodybig body{overflow:hidden}
 .liftbusy .bspin{border-color:var(--tp-line);border-top-color:currentColor}
 .liftsame{margin-bottom:12px}
 .liftsame p{margin:4px 0 0}
+
+/* ---- Trends. Line colours are checked for colour-blind separation on every theme; lines are always named too. */
+:root{--t1:#338ced;--t2:#e76624;--t3:#00a888}
+:root[data-theme="light"]{--t1:#257de0;--t2:#f47230;--t3:#00b894}
+.trtop{margin-bottom:12px}
+.trcard .chart{margin-top:12px;touch-action:pan-y;cursor:crosshair}
+.trcard .chart svg text{font:500 10.5px var(--tp-font);fill:var(--tp-ink2)}
+.trcard .grid line{stroke:var(--tp-line);stroke-width:1}.trcard .grid line.zero{stroke:var(--tp-ink2);stroke-opacity:.6}
+.tr-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.tr-line.c1{stroke:var(--t1)}.tr-line.c2{stroke:var(--t2)}.tr-line.c3{stroke:var(--t3)}
+.tr-dot.c1,.tr-bar.c1{fill:var(--t1)}.tr-dot.c2,.tr-bar.c2{fill:var(--t2)}.tr-dot.c3,.tr-bar.c3{fill:var(--t3)}
+.tr-under{fill:var(--tp-ink2);fill-opacity:.45}.tr-base{stroke:var(--tp-line)}.tr-easy{fill:var(--tp-ink2);fill-opacity:.14}
+.tr-mark{stroke:var(--hi);stroke-width:1.5;stroke-dasharray:3 3}.tr-hair{stroke:var(--tp-ink);stroke-opacity:.6;stroke-width:1}
+.trkey{display:inline-block;width:14px;height:3px;border-radius:2px;flex:none;background:var(--tp-ink2)}
+.trkey.c1{background:var(--t1)}.trkey.c2{background:var(--t2)}.trkey.c3{background:var(--t3)}
+.trsel{display:inline-flex;align-items:center;gap:8px}.trsel[disabled]{opacity:1}
+.trread{padding:8px 0 4px;min-height:52px}
+.trv{display:flex;align-items:baseline;gap:8px;padding:4px 0}.trv .trkey{align-self:center}.trv span{flex:1;min-width:0}.trv b{white-space:nowrap}.trv em{font-style:normal;font-weight:500}
+.trunder{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}.trunder select{width:auto;min-height:44px}
+.trfind{margin-bottom:12px}.trfind p{margin:8px 0 0}.trh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.tracts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.trsrc a{color:inherit}
+.trask p{margin:4px 0 12px}
+.trtry+.trtry{margin-top:12px}.trtry b,.trtry span{display:block}
+.trmini{display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;border:1px solid var(--tp-line)}
+.trmt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.trmt b{font-size:16px}.trspark{flex:none;width:96px;height:36px}
+.trhow p{margin:0 0 12px}

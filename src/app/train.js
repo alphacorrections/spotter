@@ -2,7 +2,8 @@
 // nothing here touches the page.
 import { S, touch, save, uid, ymd, daysBetween, ex, activeBlock, openSession, finished, historyFor, lastSets, lastStrengthDay, loadStep, incFor, unit, gear, inEasyWeek , touchMe , inComeback } from "./store.js";
 import { slotSpec, planSets, blockPosition, verdict, e1rm, phaseForWeek } from "../engine/progression.mjs";
-import { stalled, deloadCheck, gapRule, stepTarget } from "../engine/coach.mjs";
+import { deloadCheck, gapRule, stepTarget } from "../engine/coach.mjs";
+import { trendOf } from "../engine/trends.mjs";
 
 // ---------------------------------------------------------------- blocks
 // Plan sizes. Every slot carries a tier (1 Starter, 2 Standard, 3 Full); a plan run at size N keeps tiers up to N.
@@ -394,7 +395,7 @@ export function stalls() {
   const b = activeBlock();
   if (!b) return [];
   const ids = [...new Set(b.plan.sessions.flatMap((s) => s.slots.filter((sl) => sl.role !== "finisher").map((sl) => sl.exercise)))];
-  return ids.filter((id) => ex(id).load_type !== "bodyweight" && stalled(historyFor(id).filter((h) => !inComeback(h.at)).map((h) => h.best))).map((id) => ex(id));
+  return ids.filter((id) => ex(id).load_type !== "bodyweight" && ["stalled", "down"].includes(trendOf(historyFor(id).filter((h) => !inComeback(h.at))))).map((id) => ex(id));
 }
 /** opts.noWearable: judge sleep only from what you typed in, never from a linked device (for anything sent to Ask Coach). */
 export function deload(opts = {}) {

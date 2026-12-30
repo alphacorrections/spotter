@@ -11,6 +11,7 @@ import "./v-more.js";
 import "./v-progress.js";
 import "./v-body.js";
 import "./v-lift.js";
+import "./v-trends.js";
 import "./v-friends.js";
 import "./v-saved.js";
 import "./v-settings.js";

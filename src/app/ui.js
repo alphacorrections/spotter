@@ -16,7 +16,7 @@ const NAV = [
   { id: "plans", name: "Plans", icon: "list" },
   { id: "add", plus: 1, name: "Log something" },
 ];
-const NAV_OF = { body: "progress" };   // screens that belong to a tab
+const NAV_OF = { body: "progress", trends: "progress" };   // screens that belong to a tab
 export const AFTER = [];   // run after every draw: fn(screen name). For screens that keep something alive between draws.
 const NO_NAV = { log: 1, onboard: 1, mobility: 1, editor: 1, saved: 1 };
 

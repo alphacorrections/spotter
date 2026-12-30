@@ -11,7 +11,7 @@
 //   Holding on    A third, even a ninth, of the usual work held muscle for 32 weeks in young adults (Bickel et al. 2011).
 //   Sleep         One night without sleep cut muscle building by 18 percent (Lamon et al. 2021).
 import { e1rm } from "./progression.mjs";
-import { stalled } from "./coach.mjs";
+import { stalled, sinceBreak } from "./coach.mjs";
 
 export const GROW_MIN = 5, GROW_GOOD = 10, GROW_HIGH = 20;
 export const REBUILD_HOURS = 36, FADE_DAYS = 18;
@@ -158,7 +158,7 @@ export function bodyStatus({ activities = [], exerciseOf, health = [], easy = []
   }
   const trend = new Map();
   for (const [id, h] of hist) {
-    const real = h.filter((x) => !x.easy).slice(-8).map((x) => x.best);
+    const real = sinceBreak(h.filter((x) => !x.easy).map((x) => ({ t: x.at, best: x.best }))).slice(-8).map((x) => x.best);
     trend.set(id, { trend: liftTrend(real), best: real[real.length - 1] ?? null, first: real[0] ?? null, n: real.length });
   }
   const real = weeks.filter((w) => !w.easy && w.covered), inDeload = weeks[0].easy;

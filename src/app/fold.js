@@ -8,7 +8,7 @@
 export const band = (w = innerWidth) => (w < 640 ? 0 : w < 760 ? 1 : 2);
 const COLS = [1, 2, 3];
 // Screens whose cards need more than a third of the open-sideways screen: a month of 44-wide days, a lift card with its steppers.
-const MAXCOLS = { calendar: 2, log: 2, plans: 2, body: 2 };
+const MAXCOLS = { calendar: 2, log: 2, plans: 2, body: 2, trends: 2 };
 // Blocks that stay where they are: things pinned to the screen, and spacers for them.
 const STAY = (el) => el.classList.contains("top") || el.id === "restchip" || el.classList.contains("restspace");
 // Blocks that belong with the one before them: a section's content with its heading, an open day with its day.
@@ -68,6 +68,11 @@ const PLACE = {
     const at = us.findIndex((u) => u.els.some((e) => e.classList.contains("bstage")));
     if (at < 0) return book(us, n);
     return us.map((u, i) => (i <= at || u.els[0].classList.contains("blegend") ? 0 : n === 2 ? 1 : i % 2 ? 2 : 1));
+  },
+  // Trends: the graph and the muscle list on the left, what stands out on the right.
+  trends(us, n) {
+    const at = us.findIndex((u) => u.sect);
+    return us.map((u, i) => (at < 0 || i < at ? 0 : /^Every muscle/.test(u.els[0].textContent) ? 0 : 1));
   },
   // Plan editor: the days on the left, the open day's lifts beside them (panes() splits the open list off its day).
   editor(us, n) {

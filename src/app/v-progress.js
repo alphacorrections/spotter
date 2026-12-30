@@ -2,7 +2,9 @@
 import { S, ex, ymd, nice, ago, finished, historyFor, removeActivity, fmtW, fmtN, unit, touch } from "./store.js";
 import { ACT, VIEWS, render, top, sect, row, note, icon, esc, pill, sheet, closeSheet, toast, lineChart, field, val, numVal, chips } from "./ui.js";
 import { stepsByDay, stepGoal } from "./train.js";
-import { stalled } from "../engine/coach.mjs";
+import { sinceBreak } from "../engine/coach.mjs";
+import { trendCard } from "./v-trends.js";
+import { trendOf } from "../engine/trends.mjs";
 import { cardioWeek } from "./v-more.js";
 import { latestWeight } from "./v-coach.js";
 import { RATING } from "./words.js";
@@ -44,15 +46,16 @@ VIEWS.progress = () => {
     return `<div class="wd${n === 0 ? " now" : ""}"><span>${DAY[d.getDay()]}</span><div class="wdots">${doms.map((x) => `<i title="${x}">${icon(ICON[x])}</i>`).join("") || `<i class="none"></i>`}</div></div>`;
   }).join("") + `</div>`;
 
+  h += trendCard();
   h += `<div class="glass bodyrow">` + row({ tile: icon("body"), title: "Body", sub: bodySummary(), act: "goBody" }) + `</div>`;
 
   const ls = lifts();
   if (ls.length) {
     h += sect("Lifts", ls.length > 8 ? `<button data-act="liftsAll">${P.all ? "Show fewer" : "Show all " + ls.length}</button>` : "") + `<div class="glass">` +
       (P.all ? ls : ls.slice(0, 8)).map(({ id, h: hist }) => {
-        const first = hist[0].best, last = hist[hist.length - 1].best, diff = last - first, bw = ex(id).load_type === "bodyweight";
-        return row({ tile: icon("trend"), title: ex(id).name, sub: bw ? `Best set ${last} reps` : `Est. 1RM ${last} ${unit()}${hist.length > 1 ? ` · ${diff >= 0 ? "+" : ""}${diff} since you started` : ""}`,
-          act: "liftOpen", data: { id }, right: stalled(hist.map((x) => x.best)) ? pill("Stalled", "warn") : hist.length > 1 && diff > 0 ? pill("Up", "ok") : "" });
+        const run = sinceBreak(hist), since = run.length < hist.length ? nice(run[0].at) : "you started", first = run[0].best, last = hist[hist.length - 1].best, diff = last - first, bw = ex(id).load_type === "bodyweight";
+        return row({ tile: icon("trend"), title: ex(id).name, sub: bw ? `Best set ${last} reps` : `Est. 1RM ${last} ${unit()}${run.length > 1 ? ` · ${diff >= 0 ? "+" : ""}${diff} since ${since}` : ""}`,
+          act: "liftOpen", data: { id }, right: ["stalled", "down"].includes(trendOf(hist)) ? pill("Stalled", "warn") : trendOf(hist) === "back" ? pill("Climbing", "plain") : run.length > 1 && diff > 0 ? pill("Up", "ok") : "" });
       }).join("") + `</div>`;
   }
 

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node --test tests/engine/ && bash tests/db/run.sh && node tests/e2e/run.mjs"
+    "test": "node --test tests/engine/ && bash tests/db/run.sh && node tests/e2e/run.mjs && node tests/e2e/trends.mjs"
   },
   "keywords": [],
   "author": "",
