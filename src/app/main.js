@@ -1,8 +1,9 @@
 // Boot: pick the first screen, start syncing, watch for a newer version.
-import { S } from "./store.js";
+import { S, DISK } from "./store.js";
 import { ACT, VIEWS, R, go, render, toast, esc, TG } from "./ui.js";
 import { CONFIG } from "./config.js";
-import { SYNC, startSync } from "./sync.js";
+import { CLOUD } from "./cloud.js";
+import { SYNC, startSync, missing } from "./sync.js";
 import "./v-today.js";
 import "./v-log.js";
 import "./v-plans.js";
@@ -74,6 +75,22 @@ SYNC.listeners.push(() => {
   if (R.name === "onboard" && S.me.settings.onboarded) return go("today");
   if (R.name !== "log" && R.name !== "mobility") render();
 });
+/* ---------- the two things worth interrupting for: nothing is being saved, or the account lost your data ---------- */
+function alarm() {
+  const old = document.getElementById("alarm"), n = CLOUD.on() ? missing() : 0;
+  const msg = DISK.full ? ["Not saving", "This phone is full. Finish and sync before you close Spotter", "Open"] : n ? ["Check this", `Your account is missing ${n} things this phone has`, "Open"]
+    : DISK.damaged ? ["Saved file damaged", CLOUD.on() ? "Your account is filling it back in" : "Sign in to bring your training back", "Open"] : null;
+  if (!msg) { if (old) old.remove(); return; }
+  if (old && old.dataset.m === msg[1]) return;
+  if (old) old.remove();
+  const b = document.createElement("button"); b.id = "alarm"; b.className = "updbar"; b.dataset.act = "goAlarm"; b.dataset.m = msg[1];
+  b.innerHTML = `<b>${msg[0]}</b><span>${esc(msg[1])}</span><i>${msg[2]}</i>`; document.body.appendChild(b);
+}
+ACT.goAlarm = () => { DISK.damaged = false; go("prefs"); alarm(); };
+DISK.listeners.push(alarm); SYNC.listeners.push(alarm); setTimeout(alarm, 300);
+// Ask the phone not to clear Spotter's storage when it runs low on space.
+if (S.me.settings.onboarded && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
 startSync();
 
 // Lets the app open with no signal. The page itself is always fetched fresh when online.

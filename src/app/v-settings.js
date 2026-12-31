@@ -4,7 +4,7 @@ import { S, save, saveNow, touchMe, replaceState, exportData, ex, templates, ago
 import { ACT, CHG, VIEWS, go, render, backTop, sect, row, note, icon, esc, pill, sheet, closeSheet, toast, chips, field, val, TG , face } from "./ui.js";
 import { CLOUD } from "./cloud.js";
 import { CONFIG } from "./config.js";
-import { SYNC, syncNow } from "./sync.js";
+import { SYNC, syncNow, missing, stuck, settleMissing } from "./sync.js";
 import { startBlock , REST_MODES, restScale } from "./train.js";
 import { FOCUS, EQUIPMENT } from "./words.js";
 import { recommended } from "./v-plans.js";
@@ -12,6 +12,15 @@ import { openPicker , fmtRest } from "./v-log.js";
 import { resetFriends } from "./v-friends.js";
 
 const ALL_GEAR = EQUIPMENT.map(([k]) => k);
+
+/** What the sync could not settle by itself. */
+function troubles() {
+  const n = missing(), bad = stuck();
+  return (n ? `<div class="glass pad mt"><b>Your account is missing ${n} things this phone has</b><p class="small muted">If you deleted them on another device, remove them here too. If you didn't, put them back.</p><div class="flex mt"><button class="tp-btn tp-ghost" data-act="goneDrop">Remove here too</button><button class="tp-btn" data-act="goneBack">Put them back</button></div></div>` : "")
+    + (bad.length ? `<p class="small warnt mt">${bad.length} other change${bad.length === 1 ? "" : "s"} could not sync. ${bad.length === 1 ? "It is" : "They are"} safe on this phone. ${esc(bad[0]._err)}</p>` : "");
+}
+ACT.goneBack = async () => { toast("Putting them back…"); await settleMissing(true); render(); toast(S.sync.error || "Back in your account"); };
+ACT.goneDrop = async () => { await settleMissing(false); render(); toast("Removed from this phone"); };
 
 VIEWS.prefs = (params) => {
   if (params && PAGES[params.p]) return settingsPage(params.p);
@@ -21,7 +30,7 @@ VIEWS.prefs = (params) => {
   if (!CLOUD.ready()) h += `<div class="glass"><div class="empty">Accounts are not switched on in this build. Your data is saved on this phone only.</div></div>`;
   else if (CLOUD.on()) {
     h += `<div class="glass">` + row({ tile: icon("cloud"), title: CLOUD.email(), sub: S.sync.error ? `Sync problem: ${S.sync.error}` : S.sync.at ? `Synced ${new Date(S.sync.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Not synced yet", right: S.sync.error ? pill("Check", "warn") : pill("On", "ok") }) +
-      `</div>` + ((n) => (n ? `<p class="small warnt mt">${n} session${n === 1 ? "" : "s"} could not sync. ${n === 1 ? "It is" : "They are"} safe on this phone. ${esc(S.activities.find((a) => a._err)._err)}</p>` : ""))(S.activities.filter((a) => a._err).length) + `<div class="flex mt"><button class="tp-btn tp-ghost tp-sm" data-act="syncTap">Sync now</button><button class="tp-btn tp-ghost tp-sm" data-act="signOutAsk">Sign out</button></div>`;
+      `</div>` + ((n) => (n ? `<p class="small warnt mt">${n} session${n === 1 ? "" : "s"} could not sync. ${n === 1 ? "It is" : "They are"} safe on this phone. ${esc(S.activities.find((a) => a._err)._err)}</p>` : ""))(S.activities.filter((a) => a._err).length) + troubles() + `<div class="flex mt"><button class="tp-btn tp-ghost tp-sm" data-act="syncTap">Sync now</button><button class="tp-btn tp-ghost tp-sm" data-act="signOutAsk">Sign out</button></div>`;
   } else {
     h += `<div class="glass">` + row({ tile: icon("cloud"), title: "Sign in with email", sub: CLOUD.lost ? "You were signed out. Sign in again to keep syncing." : "Back up your training and join groups. A code by email, no password.", act: "signIn" }) + `</div>`;
   }

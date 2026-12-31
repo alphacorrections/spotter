@@ -6,7 +6,7 @@ export const LAYER = { skin: 0, muscle: 1, bone: 2, organ: 3 };
 
 /** Fetch and unpack the model. Returns plain typed arrays, with the stored right half mirrored to make the left. */
 export async function loadAtlas(url) {
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(60000) : undefined });
   if (!res.ok) throw new Error("The body model could not be loaded.");
   let buf = await res.arrayBuffer();
   const sig = new Uint8Array(buf, 0, 2);

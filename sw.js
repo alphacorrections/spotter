@@ -13,14 +13,25 @@ self.addEventListener('fetch', function (e) {
   if (/version\.json$/.test(url.pathname)) return;                               /* never cached: it is how updates are found */
   if (/\/assets\/scan\//.test(url.pathname)) return;                             /* the photo scanner is 16 MB: leave it to the browser's own cache */
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(function (res) {
-      var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put('./', copy); });
-      return res;
-    }).catch(function () { return caches.match('./'); }));
+    /* A gym's weak signal can leave a request hanging for a minute. Give the network a few seconds, then open the last
+       good copy. An update tap (?v=) waits longer, because the new copy is the point. Only a good page is ever kept. */
+    var wait = url.searchParams.has('v') ? 15000 : 4000;
+    var net = fetch(req).then(function (res) {
+      if (!res.ok) throw new Error('host ' + res.status);
+      var copy = res.clone();
+      return caches.open(CACHE).then(function (c) { return c.put('./', copy); }).catch(function () {}).then(function () { return res; });
+    });
+    e.waitUntil(net.catch(function () {}));                                        /* a late answer still refreshes the saved copy */
+    e.respondWith(new Promise(function (done) {
+      var saved = function () { return caches.match('./'); };
+      var timer = setTimeout(function () { saved().then(function (hit) { if (hit) done(hit); }); }, wait);
+      net.then(function (res) { clearTimeout(timer); done(res); }, function () { clearTimeout(timer); saved().then(function (hit) { done(hit || Response.error()); }); });
+    }));
     return;
   }
   e.respondWith(caches.match(req).then(function (hit) {
-    var net = fetch(req).then(function (res) { if (res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }); } return res; });
+    var net = fetch(req).then(function (res) { if (res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {}); } return res; });
+    if (hit) net.catch(function () {});
     return hit || net;
   }));
 });
@@ -33,7 +44,7 @@ self.addEventListener('push', function (e) {
     try {
       var sub = await self.registration.pushManager.getSubscription();
       if (sub) {
-        var r = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pull', endpoint: sub.endpoint }) });
+        var r = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pull', endpoint: sub.endpoint }), signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
         items = ((await r.json()) || {}).items || [];
       }
     } catch (err) { /* no signal: fall through */ }

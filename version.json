@@ -1,1 +1,1 @@
-{"version": "2026.12.31.1", "note": "Home Screen app: no more gap at the bottom of short pages, and the full-screen body fills the open Duo"}
+{"version": "2026.12.31.2", "note": "Sturdier: opens on a weak signal, keeps syncing past a bad item, and warns you if your phone stops saving"}

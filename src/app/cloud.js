@@ -7,6 +7,15 @@ const LS = "spotter.cloud";
 function lsGet() { try { return JSON.parse(localStorage.getItem(LS) || "null"); } catch (e) { return null; } }
 function lsSet(v) { try { localStorage.setItem(LS, JSON.stringify(v)); } catch (e) { /* in-memory only */ } }
 
+/** fetch, but it always ends. A request with no answer in `ms` fails like a dropped connection. */
+export function timed(url, opts, ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  return fetch(url, { ...opts, signal: c.signal }).then((r) => r.text().then((text) => ({ r, text }))).catch((e) => { throw c.signal.aborted ? new Error("No answer from the server. It will try again.") : e; }).finally(() => clearTimeout(t));
+}
+// Coach can think for two minutes. Everything else should answer in seconds, even on a weak signal.
+const patience = (path) => (/\/functions\/v1\/coach/.test(path) ? 160000 : /\/functions\//.test(path) ? 60000 : 45000);
+const PAGE = 1000;   // the most rows the server sends at once
+
 export const CLOUD = {
   s: lsGet(), _ref: null, lost: false,
   ready() { return !!(CONFIG.url && CONFIG.key); },
@@ -18,8 +27,7 @@ export const CLOUD = {
     const h = { apikey: CONFIG.key, "Content-Type": "application/json" };
     if (at) h.Authorization = "Bearer " + at;
     if (prefer) h.Prefer = prefer;
-    const r = await fetch(CONFIG.url + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) });
-    const t = await r.text();
+    const { r, text: t } = await timed(CONFIG.url + path, { method, headers: h, body: body == null ? undefined : JSON.stringify(body) }, patience(path));
     let j = null;
     try { j = t ? JSON.parse(t) : null; } catch (e) { /* not JSON */ }
     if (!r.ok) {
@@ -64,6 +72,11 @@ export const CLOUD = {
   },
   async api(method, path, body, prefer) { return this.raw(method, path, body, await this.token(), prefer); },
   get(path) { return this.api("GET", "/rest/v1/" + path); },
+  /** Every row, a page at a time. The path needs an order, so no row is missed between pages. */
+  async all(path) {
+    const out = [];
+    for (;;) { const page = await this.get(`${path}&limit=${PAGE}&offset=${out.length}`); out.push(...page); if (page.length < PAGE) return out; }
+  },
   upsert(table, rows, conflict) {
     if (!rows.length) return Promise.resolve();
     return this.api("POST", `/rest/v1/${table}?on_conflict=${conflict || "id"}`, rows, "resolution=merge-duplicates,return=minimal");

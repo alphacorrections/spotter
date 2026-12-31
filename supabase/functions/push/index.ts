@@ -4,7 +4,7 @@
 // An empty push needs only a signed token (VAPID), so nothing about your training travels through
 // Apple's or Google's push servers. The signing key pair is made here the first time and kept in push_keys.
 // Called every hour by pg_cron ({"tick":true}) to send reminders at each person's chosen hour.
-import { cors, dayIn, db, json, userOf } from "../_shared/util.ts";
+import { claim, cors, dayIn, db, each, fault, json, timed, userOf } from "../_shared/util.ts";
 
 const b64u = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -35,7 +35,7 @@ async function wake(endpoint: string): Promise<boolean> {
   const sig = b64u(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.key, enc(head + "." + claims)));
   let status = 0;
   try {
-    const r = await fetch(endpoint, { method: "POST", headers: { Authorization: "vapid t=" + head + "." + claims + "." + sig + ", k=" + k.pub, TTL: "86400", Urgency: "normal", "Content-Length": "0" } });
+    const r = await timed(endpoint, { method: "POST", headers: { Authorization: "vapid t=" + head + "." + claims + "." + sig + ", k=" + k.pub, TTL: "86400", Urgency: "normal", "Content-Length": "0" } }, 8_000);
     status = r.status; await r.body?.cancel();
   } catch { status = 0; }
   if (status === 404 || status === 410) { await sql`delete from public.push_subs where endpoint = ${endpoint}`; return false; }
@@ -49,10 +49,10 @@ type Note = { title: string; body: string; tag: string; url: string };
 async function notify(uid: string, n: Note): Promise<number> {
   const sql = db(), subs = await sql`select endpoint from public.push_subs where user_id = ${uid}`;
   let ok = 0;
-  for (const s of subs) {
+  await each([...subs], 4, async (s) => {
     await sql`insert into public.push_queue (endpoint, title, body, tag, url) values (${s.endpoint}, ${n.title.slice(0, 120)}, ${n.body.slice(0, 300)}, ${n.tag.slice(0, 60)}, ${n.url.slice(0, 200)})`;
     if (await wake(s.endpoint)) ok++;
-  }
+  });
   return ok;
 }
 /* Send once: the key says what this reminder is (for example "train:2026-11-27"). */
@@ -80,12 +80,12 @@ async function tick() {
   const sql = db();
   const people = await sql`select p.* from public.push_prefs p where exists (select 1 from public.push_subs s where s.user_id = p.user_id)`;
   let sent = 0;
-  for (const p of people) {
+  await each([...people], 5, async (p) => {
     try {
       const tz = p.tz || "America/New_York", now = localNow(tz);
       const mobHours: number[] = (p.mobility_hours || []).map(Number);
       const due = { train: p.train && now.hr === +p.train_hour, mob: p.mobility && mobHours.includes(now.hr), week: p.weekly && now.wd === +p.weekly_day && now.hr === +p.weekly_hour };
-      if (!due.train && !due.mob && !due.week) continue;
+      if (!due.train && !due.mob && !due.week) return;
       const today = dayIn(tz);
       const acts = await sql`select domain, started_at from public.activities where user_id = ${p.user_id} and ended_at is not null and started_at > now() - interval '15 days' order by started_at desc`;
       const days = (domain: string) => acts.filter((a) => a.domain === domain).map((a) => dayIn(tz, a.started_at));
@@ -112,8 +112,8 @@ async function tick() {
         const parts = [n("strength") && plural(n("strength"), "lift", "lifts"), n("cardio") && plural(n("cardio"), "cardio session", "cardio sessions"), n("yoga") && plural(n("yoga"), "yoga session", "yoga sessions"), n("mobility") && plural(n("mobility"), "mobility session", "mobility sessions")].filter(Boolean);
         if (await once(p.user_id, "week:" + today, { title: "Your week", body: (parts.length ? parts.join(", ") + "." : "Nothing logged this week.") + " Open Progress to see what moved.", tag: "weekly", url: "#progress" })) sent++;
       }
-    } catch (e) { console.error("push tick", p.user_id, e); }
-  }
+    } catch (e) { fault("push tick", e); }
+  });
   await sql`delete from public.push_queue where created_at < now() - interval '3 days'`;
   await sql`delete from public.push_sent where at < now() - interval '45 days'`;
   return { ok: true, sent };
@@ -138,7 +138,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const b = await req.json().catch(() => ({})), sql = db();
-    if (b.tick) return json(await tick());
+    if (b.tick) return json((await claim("push")) ? await tick() : { ok: true, skipped: true });
 
     /* A device asking what to show. The endpoint address is long and unguessable, and only that device has it. */
     if (b.action === "pull") {
@@ -173,6 +173,7 @@ Deno.serve(async (req) => {
     }
     return json({ ok: false, error: "Unknown request." });
   } catch (e) {
-    return json({ ok: false, error: String((e as Error)?.message || e) });
+    fault("push", e);
+    return json({ ok: false, error: "Something went wrong on the server. Try again." });
   }
 });

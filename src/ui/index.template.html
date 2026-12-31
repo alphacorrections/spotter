@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <script>
 /* Set the look before the first paint, so there is no flash. */
 /* iPhone Duo status bar. iOS draws it either across the top like any iPhone (it reports a top inset), or as a strip
@@ -62,6 +62,15 @@
 <body class="tp-page">
 <div class="bgfx" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
 <div id="app"></div>
+<script>
+/* If the app has drawn nothing after ten seconds, say so instead of leaving a blank screen, with a way to save your data. */
+setTimeout(function () {
+  var a = document.getElementById("app"); if (!a || a.children.length) return;
+  a.innerHTML = '<div style="padding:90px 24px;max-width:420px;margin:0 auto;text-align:center"><h2>Spotter did not start</h2><p>Your training is still saved on this phone.</p><p><button id="bootagain" class="tp-btn tp-block">Try again</button></p><p><button id="bootcopy" class="tp-btn tp-ghost tp-block">Copy my data</button></p></div>';
+  document.getElementById("bootagain").onclick = function () { location.replace(location.pathname + "?v=" + Date.now()); };
+  document.getElementById("bootcopy").onclick = function () { var b = this; try { navigator.clipboard.writeText(localStorage.getItem("spotter.v1") || "").then(function () { b.textContent = "Copied"; }, function () { b.textContent = "Could not copy"; }); } catch (e) { b.textContent = "Could not copy"; } };
+}, 10000);
+</script>
 <noscript><p style="padding:24px;color:#fff">Spotter needs JavaScript turned on.</p></noscript>
 <script>
 /*__JS__*/

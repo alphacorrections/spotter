@@ -9,6 +9,7 @@ import { chime } from "./sound.js";
 import { verdict } from "../engine/progression.mjs";
 import { prepFor } from "../engine/prep.mjs";
 import PREP from "../data/prep.json";
+import { timed } from "./cloud.js";
 
 // Warm-up and cool-down, picked from the muscles in this session.
 let COOL = null;
@@ -290,7 +291,7 @@ export function openHowTo(id, name, acts) {
     <div class="acts">${acts || `<button class="tp-btn" data-close>Close</button>`}</div>`);
   const url = howToUrl(id);
   if (!url) return;
-  fetch(url).then((r) => r.json()).then((j) => {
+  timed(url, {}, 15000).then(({ text }) => JSON.parse(text)).then((j) => {
     const el = document.getElementById("howsteps");
     if (el) { el.className = "mt"; el.innerHTML = `<ol class="steps">${(j.instructions || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ol>`; }
   }).catch(() => { const el = document.getElementById("howsteps"); if (el) el.textContent = "The steps load when you are online."; });

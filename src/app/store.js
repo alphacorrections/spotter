@@ -30,12 +30,26 @@ function blank() {
   };
 }
 
+// Is the phone keeping what you log? full: the last save was refused. damaged: the saved file could not be read.
+export const DISK = { full: false, damaged: false, listeners: [] };
 function load() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) return Object.assign(blank(), JSON.parse(raw));
-  } catch (e) { /* storage blocked or corrupt: start clean, in memory */ }
-  return blank();
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) { return blank(); /* storage blocked: run from memory */ }
+  if (!raw) return blank();
+  try { return Object.assign(blank(), JSON.parse(raw)); }
+  catch (e) {   // unreadable: set it aside before anything is saved over it
+    DISK.damaged = true;
+    try { localStorage.setItem(KEY + ".damaged", raw); localStorage.removeItem(KEY); } catch (e2) { /* no room for a copy */ }
+    return blank();
+  }
+}
+function write() {
+  const was = DISK.full;
+  const put = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) { return false; } };
+  let ok = put();
+  if (!ok) { try { localStorage.removeItem(KEY + ".damaged"); } catch (e) { /* blocked */ } ok = put(); }   // the set-aside copy goes before today's sets do
+  DISK.full = !ok;   // keep running from memory, and say so
+  if (DISK.full !== was) DISK.listeners.forEach((fn) => fn());
 }
 
 export const S = load();
@@ -45,13 +59,13 @@ export function onSave(fn) { listeners.push(fn); }
 export function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* full or blocked: keep running from memory */ }
+    write();
     listeners.forEach((fn) => fn());
   }, 60);
 }
 export function saveNow() {
   clearTimeout(saveTimer);
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* see above */ }
+  write();
 }
 export function replaceState(next) {
   for (const k of Object.keys(S)) delete S[k];

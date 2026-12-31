@@ -1,0 +1,23 @@
+// The real server functions, against an Oura and a push service that misbehave (wrap.ts stands in for both).
+//   DENO=/path/to/deno POSTGREST=/path/to/postgrest node tests/chaos/functions.mjs
+import { spawn, execFileSync } from "node:child_process"; import path from "node:path"; import { fileURLToPath } from "node:url"; import { sql } from "../e2e/standin.mjs";
+const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, "../.."), STACK = ROOT + "/tests/e2e/stack.sh", U = "11111111-1111-4111-a111-111111111111";
+const DENO = process.env.DENO || "/home/claude/vendor-data/deno/node_modules/.bin/deno", W = execFileSync("bash", [STACK, "start", process.env.POSTGREST || "/home/claude/vendor-data/postgrest/postgrest"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").pop();
+let good = 0, bad = 0; const ck = (c, l, d) => { if (c) { good++; console.log("ok - " + l); } else { bad++; console.log("NOT OK - " + l + " :: " + JSON.stringify(d)); } };
+const run = async (fn, mode, body, extra = {}) => {
+  const c = spawn(DENO, ["run", "-A", "--no-lock", "--node-modules-dir=none", HERE + "/wrap.ts"], { env: { ...process.env, DENO_TLS_CA_STORE: "system", FN: `file://${ROOT}/supabase/functions/${fn}/index.ts`, MODE: mode, UIDX: U, SUPABASE_URL: "http://127.0.0.1:1", SUPABASE_ANON_KEY: "x", SUPABASE_DB_URL: "postgres://postgres@127.0.0.1:54329/postgres", OURA_CLIENT_ID: "a", OURA_CLIENT_SECRET: "b", ANTHROPIC_API_KEY: "x", SPOTTER_OWNER_ID: U, ...extra } });
+  let o = ""; c.stdout.on("data", (d) => (o += d)); c.stderr.on("data", (d) => (o += d)); for (let i = 0; i < 100 && !/Listening/.test(o); i++) await new Promise((r) => setTimeout(r, 300));
+  try { await body(() => o); } finally { c.kill("SIGKILL"); await new Promise((r) => setTimeout(r, 300)); }
+};
+const call = (b, ms = 40000) => fetch("http://127.0.0.1:8000/", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer x" }, body: JSON.stringify(b), signal: AbortSignal.timeout(ms) }).then((r) => r.json(), () => ({ noAnswer: true }));
+sql(`insert into auth.users (id, email) values ('${U}', 't1@x.co'); insert into profiles (id, display_name) values ('${U}', 'A')`);
+await run("oura", "ok", async () => { sql(`insert into wearable_links (user_id, provider, access_token, refresh_token, expires_at) values ('${U}', 'oura', 'at0', 'rt0', now())`); const r = await Promise.all([call({ action: "sync" }), call({ action: "sync" }), call({ tick: true })]); ck(r[0].ok && r[1].ok && sql("select refresh_token from wearable_links") === "rt1", "syncs at the same moment spend one refresh token between them", r); });
+await run("oura", "ourahang", async () => { sql("update wearable_links set expires_at = now() + interval '1 day', last_sync = null"); const r = await call({ action: "sync" }); ck(r.ok === false && /did not answer/.test(r.error), "Oura hangs: the app hears about it in seconds", r); });
+await run("push", "ok", async () => { sql("delete from job_runs"); const r = await Promise.all(Array.from({ length: 12 }, () => call({ tick: true }))); ck(r.filter((x) => x.ok && !x.skipped).length === 1, "twelve calls to the hourly job at once: it runs once", r); });
+const k = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]); sql(`insert into push_keys (id, pub, priv) values (1, 'x', '${JSON.stringify(await crypto.subtle.exportKey("jwk", k.privateKey))}') on conflict do nothing`);
+for (const [l, poison] of [["an address nobody can read", "https://[aaaaaaaaaaaaaaaaaaaaaaaaaa"], ["a push service that hangs", "https://push.example/hang/aaaaaaaaaaaaaaaa"]]) await run("nudge", "ok", async (o) => {
+  sql("delete from push_subs"); for (const [i, e] of [poison, "https://push.example/good1/aaaaaaaaaaaaa", "https://push.example/good2/aaaaaaaaaaaaa"].entries()) sql(`insert into push_subs (endpoint, user_id) values ('${e}', '${U}'); insert into push_queue (endpoint, title, pending) values ('${e}', 't${i}', true)`);
+  const r = await call({}); ck(r.woke === 2 && (o().match(/PUSH \S*good/g) || []).length === 2, `${l}: everyone else still gets their notification`, r);
+});
+await run("coach", "claudehang", async () => { const r = await call({ messages: [{ role: "user", content: "hi" }] }, 20000); ck(/too long/.test(r.error || "") && sql(`select n from ai_usage where user_id = '${U}'`) === "0", "Claude hangs: a plain message, and the question is given back", r); }, { CHAOS_FAST: "1" });
+execFileSync("bash", [STACK, "stop", W], { stdio: "ignore" }); console.log(`passed: ${good}  failed: ${bad}`); process.exit(bad ? 1 : 0);

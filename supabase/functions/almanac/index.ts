@@ -5,7 +5,7 @@
 //   with code:  {code:"...", tz} -> { ok, workouts, nights }
 // Nights come from Oura. Oura's API terms don't allow its data to reach an AI model, so whoever reads this must
 // keep `nights` away from one. Almanac shows them on screen and never sends them to pAIge.
-import { cors, dayIn, db, json, userOf } from "../_shared/util.ts";
+import { cors, dayIn, db, fault, json, userOf } from "../_shared/util.ts";
 
 const ABC = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // no I, L, O or U, so it's hard to misread
 const clean = (s: unknown) => String(s ?? "").toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1").replace(/[^0-9A-Z]/g, "");
@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
     if (b.action === "status") { const r = await sql`select used_at from public.almanac_links where user_id = ${user.id}`; return json({ ok: true, on: r.length > 0, used: (r[0] && r[0].used_at) || null }); }
     return json({ ok: false, error: "Unknown request." });
   } catch (e) {
-    console.error("almanac", e);
+    fault("almanac", e);
     return json({ ok: false, error: "Something went wrong on the server. Try again." });
   }
 });

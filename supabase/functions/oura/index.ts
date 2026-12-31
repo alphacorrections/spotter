@@ -1,34 +1,24 @@
 // Oura link. The app asks for a sign-in address, the person approves on Oura's own page, and Oura sends
 // them back here with a code. This function swaps the code for tokens, keeps them in wearable_links
 // (server-only), and copies sleep, readiness, resting heart rate, HRV and steps into daily_health.
-import postgres from "npm:postgres@3.4.5";
+import { claim, cors, db, each, fault, json, timed, userOf as whoIs } from "../_shared/util.ts";
 
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
-const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json" } });
-let _sql: ReturnType<typeof postgres> | null = null;
-const db = () => (_sql ||= postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, idle_timeout: 20 }));
 const APP = "https://alphacorrections.github.io/spotter/";
 const SELF = Deno.env.get("SUPABASE_URL") + "/functions/v1/oura";
 const ID = () => Deno.env.get("OURA_CLIENT_ID") || "", SECRET = () => Deno.env.get("OURA_CLIENT_SECRET") || "";
 const UA = { "User-Agent": "Spotter/1.0" };
 
-async function userOf(req: Request): Promise<string | null> {
-  const auth = req.headers.get("Authorization") || "";
-  if (!/^Bearer\s+\S+/i.test(auth)) return null;
-  const r = await fetch(Deno.env.get("SUPABASE_URL") + "/auth/v1/user", { headers: { apikey: req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || "", Authorization: auth } });
-  if (!r.ok) return null;
-  const u = await r.json();
-  return (u && u.id) || null;
-}
+const userOf = async (req: Request): Promise<string | null> => (await whoIs(req))?.id ?? null;
 async function token(params: Record<string, string>) {
-  const r = await fetch("https://api.ouraring.com/oauth/token", { method: "POST", headers: { ...UA, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ ...params, client_id: ID(), client_secret: SECRET() }) });
+  const r = await timed("https://api.ouraring.com/oauth/token", { method: "POST", headers: { ...UA, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ ...params, client_id: ID(), client_secret: SECRET() }) }, 12_000);
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) throw new Error("Oura refused the sign-in (" + r.status + ")");
   return j as { access_token: string; refresh_token?: string; expires_in?: number };
 }
-async function keep(uid: string, t: { access_token: string; refresh_token?: string; expires_in?: number }) {
+// deno-lint-ignore no-explicit-any
+async function keep(uid: string, t: { access_token: string; refresh_token?: string; expires_in?: number }, sql: any = db()) {
   const exp = new Date(Date.now() + (Number(t.expires_in) || 86400) * 1000);
-  await db()`insert into public.wearable_links (user_id, provider, access_token, refresh_token, expires_at) values (${uid}, 'oura', ${t.access_token}, ${t.refresh_token ?? null}, ${exp})
+  await sql`insert into public.wearable_links (user_id, provider, access_token, refresh_token, expires_at) values (${uid}, 'oura', ${t.access_token}, ${t.refresh_token ?? null}, ${exp})
              on conflict (user_id, provider) do update set access_token = excluded.access_token, refresh_token = coalesce(excluded.refresh_token, public.wearable_links.refresh_token), expires_at = excluded.expires_at, last_error = null`;
 }
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -37,17 +27,20 @@ const clamp = (v: unknown, lo: number, hi: number) => (v == null || isNaN(+v) ? 
 /* Copy the last `days` days from Oura into daily_health. Returns how many days were written. */
 async function sync(uid: string, days: number): Promise<number> {
   const sql = db();
-  let link = (await sql`select access_token, refresh_token, expires_at from public.wearable_links where user_id = ${uid} and provider = 'oura'`)[0];
-  if (!link) throw new Error("Oura is not linked.");
-  if (new Date(link.expires_at).getTime() - Date.now() < 10 * 60e3 && link.refresh_token) {
-    // Refresh tokens work once: save the new pair before doing anything else.
-    await keep(uid, await token({ grant_type: "refresh_token", refresh_token: link.refresh_token }));
-    link = (await sql`select access_token from public.wearable_links where user_id = ${uid} and provider = 'oura'`)[0];
-  }
+  // Refresh tokens work once. Two syncs at the same moment (the hourly one and the app's) would both spend the same one, and
+  // Oura can drop the link for that. So the row is locked: the second waits, then finds the new token already there.
+  const link = await sql.begin(async (tx) => {
+    const l = (await tx`select access_token, refresh_token, expires_at from public.wearable_links where user_id = ${uid} and provider = 'oura' for update`)[0];
+    if (!l) throw new Error("Oura is not linked.");
+    if (new Date(l.expires_at).getTime() - Date.now() >= 10 * 60e3 || !l.refresh_token) return l;
+    const t = await token({ grant_type: "refresh_token", refresh_token: l.refresh_token });
+    await keep(uid, t, tx);
+    return { access_token: t.access_token };
+  });
   const q = "?start_date=" + iso(new Date(Date.now() - days * 864e5)) + "&end_date=" + iso(new Date(Date.now() + 864e5));
   // deno-lint-ignore no-explicit-any
   const get = async (path: string): Promise<any[]> => {
-    const r = await fetch("https://api.ouraring.com/v2/usercollection/" + path + q, { headers: { ...UA, Authorization: "Bearer " + link.access_token } });
+    const r = await timed("https://api.ouraring.com/v2/usercollection/" + path + q, { headers: { ...UA, Authorization: "Bearer " + link.access_token } }, 15_000);
     if (r.status === 401) throw new Error("Oura access ended. Connect again.");
     if (!r.ok) return [];
     return ((await r.json()).data || []);
@@ -79,7 +72,7 @@ async function sync(uid: string, days: number): Promise<number> {
 }
 async function safeSync(uid: string, days: number) {
   try { return { ok: true, days: await sync(uid, days) }; }
-  catch (e) { const m = String((e as Error)?.message || e).slice(0, 200); await db()`update public.wearable_links set last_error = ${m} where user_id = ${uid} and provider = 'oura'`; return { ok: false, error: m }; }
+  catch (e) { fault("oura sync", e); const m = (e as Error)?.name === "TimeoutError" ? "Oura did not answer. It will try again." : String((e as Error)?.message || e).slice(0, 200); await db()`update public.wearable_links set last_error = ${m} where user_id = ${uid} and provider = 'oura'`; return { ok: false, error: m }; }
 }
 
 Deno.serve(async (req) => {
@@ -96,9 +89,12 @@ Deno.serve(async (req) => {
     }
     const b = await req.json().catch(() => ({}));
     if (b.tick) {
-      const due = await sql`select user_id from public.wearable_links where provider = 'oura' and (last_sync is null or last_sync < now() - interval '3 hours') limit 50`;
+      if (!(await claim("oura"))) return json({ ok: true, skipped: true });
+      const due = await sql`select user_id from public.wearable_links where provider = 'oura' and (last_sync is null or last_sync < now() - interval '3 hours') order by last_sync nulls first limit 50`;
       let n = 0;
-      for (const d of due) if ((await safeSync(d.user_id, 7)).ok) n++;
+      // The server stops this after 150 seconds. Start nobody new after 90; whoever is left goes first next hour.
+      const until = Date.now() + 90_000;
+      await each([...due], 4, async (d) => { if (Date.now() < until && (await safeSync(d.user_id, 7)).ok) n++; });
       await sql`delete from public.oauth_states where created_at < now() - interval '1 day'`;
       return json({ ok: true, synced: n });
     }
@@ -117,12 +113,13 @@ Deno.serve(async (req) => {
     if (b.action === "sync") return json(await safeSync(uid, 14));
     if (b.action === "unlink") {
       const l = (await sql`delete from public.wearable_links where user_id = ${uid} and provider = 'oura' returning access_token`)[0];
-      if (l) await fetch("https://api.ouraring.com/oauth/revoke?access_token=" + encodeURIComponent(l.access_token), { method: "POST", headers: UA }).catch(() => {});
+      if (l) await timed("https://api.ouraring.com/oauth/revoke?access_token=" + encodeURIComponent(l.access_token), { method: "POST", headers: UA }, 5_000).catch(() => {});
       return json({ ok: true });
     }
     return json({ ok: false, error: "Unknown request." });
   } catch (e) {
+    fault("oura", e);
     if (req.method === "GET") return back("failed");
-    return json({ ok: false, error: String((e as Error)?.message || e) });
+    return json({ ok: false, error: "Something went wrong on the server. Try again." });
   }
 });
