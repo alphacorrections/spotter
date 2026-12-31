@@ -27,11 +27,20 @@
   var d = document.documentElement, p = document.createElement("div"), was = null;
   p.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 0";
   d.appendChild(p);
+  /* How tall the whole screen is, for an iPhone Home Screen app that runs under a top status bar. 0 means leave it alone.
+     While the page is shorter than the screen, iOS cuts the app's height by the status bar and leaves a gap at the bottom
+     (WebKit bug 301108). The page is kept this tall (CSS, --full), so that never starts. */
+  var tall = function (top, duoPhone, lo, hi) {
+    if (navigator.standalone !== true || top < 20) return 0;
+    var w = innerWidth, h = innerHeight, f = duoPhone ? { 466: 678, 469: 669, 669: 951, 951: 669, 678: 466, 594: 466 }[w] || 0 : w > h ? lo : hi;
+    return f >= h && f - h < 100 ? f : 0;   /* anything else is a size on its way to being another one */
+  };
   var s = function () {
     var lo = Math.min(screen.width, screen.height), hi = Math.max(screen.width, screen.height), duoPhone = lo === 466 && hi === 678;
     var cs = getComputedStyle(p), top = parseFloat(cs.paddingTop) || 0, right = parseFloat(cs.paddingRight) || 0;
     var folded = innerWidth === 466 && innerHeight > innerWidth;
     var strip = duoPhone && top < 20 && (right >= 40 || folded);
+    d.style.setProperty("--full", tall(top, duoPhone, lo, hi) + "px");
     d.style.setProperty("--duo-strip", strip ? Math.max(84, Math.round(right)) + "px" : "0px");
     if (duoPhone) d.setAttribute("data-duophone", ""); else d.removeAttribute("data-duophone");
     if (strip) d.setAttribute("data-duo", ""); else d.removeAttribute("data-duo");
@@ -41,7 +50,7 @@
     return strip;
   };
   window.duoCheck = s;
-  s(); addEventListener("resize", s); addEventListener("pageshow", s); document.addEventListener("visibilitychange", s);
+  s(); addEventListener("resize", s); addEventListener("pageshow", s); addEventListener("orientationchange", s); document.addEventListener("visibilitychange", s);
   if (window.ResizeObserver) new ResizeObserver(s).observe(p);
 })();
 (function () { try { var u = JSON.parse(localStorage.getItem('spotter.ui') || '{}'), m = u.mode || 'dark'; if (m === 'auto') m = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; var d = document.documentElement; d.setAttribute('data-pal', u.pal || 'spotter'); d.setAttribute('data-theme', m); } catch (e) {} })();

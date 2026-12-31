@@ -382,8 +382,15 @@ label.tp-btn{cursor:pointer}
 body::after{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--g1);z-index:44;pointer-events:none}
 /* On the Duo the clock is a pill, never a full-width bar: a backing strip shows as a dark band across the top. */
 html[data-duophone] body::after{display:none}
+/* A page shorter than the screen makes iOS leave a gap at the bottom of a Home Screen app (WebKit bug 301108), and a pinned
+   body doesn't count as page. So <html> itself is always as tall as the screen; --full is set in index.template.html. */
+html{min-height:max(100%,var(--full,0px))}
 /* iOS can keep a stale height after a fold or turn; fold.js keeps --ih at the real one. */
-.tp-page{min-height:max(100dvh,var(--ih,0px))}
+.tp-page{min-height:max(100dvh,var(--ih,0px),var(--full,0px))}
+/* Behind a full-screen view the page is pinned where it was scrolled to (pinPage in ui.js). Hiding its overflow instead lets
+   iOS slide everything fixed to the screen. */
+body.held{position:fixed;left:0;right:0}
+body.held::after{display:none}   /* the full-screen view runs under the clock, so no bar is needed there */
 html[data-duo] .tp-wrap{padding-right:16px;position:relative}
 html[data-duo] .tp-wrap > .top{padding-right:var(--duo-strip)}
 /* Folded upright: the header keeps its buttons, left of the clock pill (Kevin, Dec 24). The title gives way if it must. */
@@ -422,7 +429,6 @@ html[data-duo]:not([data-duowide]) .bstage .bctl.tl{max-width:calc(100% - 20px -
 @keyframes bspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){ .bspin{animation:none} }
 /* fills the screen: free to tilt as well as turn */
-html.bodybig,html.bodybig body{overflow:hidden}
 .bstage.big{position:fixed;inset:0;z-index:70;height:auto;min-height:0;border-radius:0;margin:0;border:0}
 .bstage.big .bcanvas{touch-action:none}
 .bstage.big .bctl.tl{top:max(12px,calc(env(safe-area-inset-top,0px) + 8px));left:max(10px,env(safe-area-inset-left,0px))}
@@ -473,7 +479,7 @@ html.bodybig,html.bodybig body{overflow:hidden}
 .bsrc p:last-child{margin-bottom:0}
 .bodyrow{margin-bottom:12px}
 /* two panes: the model stays put on the left while you read on the right */
-.tp-wrap.paned .pane .bstage{height:calc(100dvh - 210px);max-height:820px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px)}
+.tp-wrap.paned .pane .bstage:not(.big){height:calc(100dvh - 210px);max-height:820px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px)}
 @media (max-height:440px){ .bstage{height:78vh;min-height:230px} }
 /* photo scan */
 .scanfile{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}

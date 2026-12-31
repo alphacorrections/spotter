@@ -20,6 +20,17 @@ const NAV_OF = { body: "progress", trends: "progress" };   // screens that belon
 export const AFTER = [];   // run after every draw: fn(screen name). For screens that keep something alive between draws.
 const NO_NAV = { log: 1, onboard: 1, mobility: 1, editor: 1, saved: 1 };
 
+/** Hold the page still behind a full-screen view, or let it go again where it was. pinPage(false, true) drops the place. */
+let pinned = null;
+export function pinPage(on, forget) {
+  const b = document.body;
+  if (on === (pinned !== null)) return;
+  if (on) { pinned = scrollY; b.style.top = -pinned + "px"; b.classList.add("held"); return; }
+  const y = pinned; pinned = null;
+  b.classList.remove("held"); b.style.top = "";
+  if (!forget) scrollTo(0, y);
+}
+
 export function go(name, params) {
   R.name = name; R.params = params || {}; R.last[name] = R.params;
   if (location.hash !== "#" + name) { try { history.pushState(null, "", "#" + name); } catch (e) { location.hash = name; } }

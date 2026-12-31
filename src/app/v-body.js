@@ -2,7 +2,7 @@
 // your week, and the shape from your measurements. Everything is worked out on this phone.
 import { S, ex, nice, ago, easyWeeks, unit, isKg, touch, touchMe, ymd } from "./store.js";
 import { openScan } from "./v-bodyscan.js";
-import { ACT, CHG, VIEWS, AFTER, R, go, render, backTop, sect, pill, icon, esc, sheet, closeSheet, toast, field, numVal, TP } from "./ui.js";
+import { ACT, CHG, VIEWS, AFTER, R, go, render, backTop, sect, pill, icon, esc, sheet, closeSheet, toast, pinPage, field, numVal, TP } from "./ui.js";
 import { loadAtlas, BodyView, supported } from "./body3d.js";
 import { bodyStatus, systemStatus, nextStep, STATUS, GROW_MIN, GROW_GOOD, GROW_HIGH, REBUILD_HOURS } from "../engine/body.mjs";
 import { scalesFor, fit, isReference, referenceTape, CM_PER_IN } from "../engine/bodyfit.mjs";
@@ -144,7 +144,7 @@ function mount() {
   B.view.pad = { top: B.big ? 82 : 60, bottom: B.big ? 76 : 64 };
   B.view.resize(); applyFit(); paint();
 }
-function unmount() { if (B.watch) { B.watch.disconnect(); B.watch = null; } if (B.view) { B.view.destroy(); B.view = null; B.canvas = null; B.fitKey = null; } B.big = false; document.documentElement.classList.remove("bodybig"); }
+function unmount() { if (B.watch) { B.watch.disconnect(); B.watch = null; } if (B.view) { B.view.destroy(); B.view = null; B.canvas = null; B.fitKey = null; } B.big = false; pinPage(false, true); }
 AFTER.push((name) => (name === "body" ? mount() : unmount()));
 addEventListener("resize", () => { if (B.view && R.name === "body") B.view.resize(); });
 document.addEventListener("visibilitychange", () => { if (B.view && !document.hidden) B.view.invalidate(); });
@@ -321,7 +321,8 @@ ACT.bodyLens = (d) => { if (B.lens === d.v) return; B.lens = d.v; B.filter = nul
 ACT.bodyFilter = (d) => { B.filter = B.filter === d.v ? null : d.v; render(); };
 ACT.bodyClear = () => { B.sel = null; render(); if (B.view) B.view.reset(); };   // closing a card steps back to the whole body
 ACT.bodyTurn = () => { if (!B.view) return; hideHint(); const front = Math.cos(B.view.cam.yaw) > 0; B.view.glide({ yaw: front ? Math.PI - 0.42 : -0.42 }); };
-ACT.bodyBig = () => { B.big = !B.big; document.documentElement.classList.toggle("bodybig", B.big); render(); };
+// Pin before the redraw and let go after it: the page is shorter while the model is off it, so the old place only exists then.
+ACT.bodyBig = () => { B.big = !B.big; if (B.big) pinPage(true); render(); if (!B.big) pinPage(false); };
 ACT.bodyPick = (d) => {
   hideHint();
   B.sel = B.sel === d.k ? null : d.k;

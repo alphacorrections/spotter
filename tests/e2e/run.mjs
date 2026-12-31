@@ -381,11 +381,11 @@ try {
     check(s.body.find((x) => x.kind === "chest")?.value === 44 && s.body.filter((x) => x.kind === "waist").length === 1 && s.body.find((x) => x.kind === "waist").value === 39, "with the waist corrected, both are saved", JSON.stringify(s.body.filter((x) => x.kind !== "weight")));
     // Fill the screen and back.
     await act(k, "bodyBig"); await k.waitForTimeout(250);
-    const big = await k.evaluate(() => { const r = document.getElementById("bodystage").getBoundingClientRect(); return { on: document.documentElement.classList.contains("bodybig"), h: Math.round(r.height), vh: innerHeight, w: Math.round(r.width), vw: innerWidth }; });
+    const big = await k.evaluate(() => { const r = document.getElementById("bodystage").getBoundingClientRect(); return { on: document.body.classList.contains("held"), h: Math.round(r.height), vh: innerHeight, w: Math.round(r.width), vw: innerWidth }; });
     check(big.on && big.h >= big.vh - 2 && big.w === big.vw, "the model can fill the screen", JSON.stringify(big));
     await snap(k, "body-big");
     await act(k, "bodyBig"); await k.waitForTimeout(200);
-    check(!(await k.evaluate(() => document.documentElement.classList.contains("bodybig"))), "and go back to the page");
+    check(!(await k.evaluate(() => document.body.classList.contains("held"))), "and go back to the page");
     // How it works: the rules, the limits, and where the numbers come from.
     await act(k, "bodyHow"); await see(k, "Where the numbers come from");
     const how = await k.locator("#sheet").innerText();
